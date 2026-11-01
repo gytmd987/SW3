@@ -153,6 +153,7 @@ window.Duo = function (game) {
     "wss://broker.emqx.io:8084/mqtt",
     "wss://broker.hivemq.com:8884/mqtt",
     "wss://test.mosquitto.org:8081/mqtt",
+    "wss://mqtt.eclipseprojects.io:443/mqtt",                  // 일반 웹 포트(443) — 다른 포트를 막는 망에서도 통해요
   ];
   const ROOM = "main";
   const RK = k => K("room-" + ROOM + (k ? "-" + k : ""));
@@ -200,8 +201,8 @@ window.Duo = function (game) {
   function openMail() {
     closeMail();
     BROKERS.forEach((url, i) => {
-      let c;
-      try { c = mqtt.connect(url, { clientId: "sw3" + ui.inst + "x" + i + rnd(1e4), clean: true, keepalive: 20, reconnectPeriod: 2500, connectTimeout: 8000, protocolVersion: 4 }); } catch (e) { return; }
+      let c;   // clientId는 20자: MQTT 3.1.1 서버가 반드시 받아 주는 길이(23자 이하)
+      try { c = mqtt.connect(url, { clientId: ("sw" + i + rnd(1e9).toString(36) + rnd(1e9).toString(36)).slice(0, 20), clean: true, keepalive: 20, reconnectPeriod: 2500, connectTimeout: 8000, protocolVersion: 4 }); } catch (e) { return; }
       ui.clients.push(c);
       c.on("connect", () => {
         dbg("up", url);
@@ -212,7 +213,8 @@ window.Duo = function (game) {
       });
       c.on("message", (topic, payload) => { let env; try { env = JSON.parse(payload.toString()); } catch (e) { return; } onMail(env); });
       c.on("close", () => { if (!upCount() && ui.room && ui.peerStatus !== "error") { ui.peerStatus = ui.conn ? ui.peerStatus : "lost"; paintConn(); } });
-      c.on("error", () => {});
+      c.on("error", e => { c._err = String((e && e.message) || e || "오류").slice(0, 60); });
+      c.on("connect", () => { c._err = ""; c._ok = true; });
     });
   }
   function closeMail() { ui.clients.forEach(c => { try { c.end(true); } catch (e) {} }); ui.clients = []; }
@@ -448,7 +450,7 @@ window.Duo = function (game) {
     if (ui.peerStatus === "full") action = `<p class="duo-note">상대 폰에서 다른 사람과 하던 판이 진행 중이에요.</p>
       <div class="duo-row"><button class="duo-btn warn" data-duo="reset" data-key="reset"><b>${ui.armed === "reset" ? "정말 그 판을 끝낼까요? 한 번 더 누르기" : "그 판 끝내고 둘이 새로 하기"}</b><span>진행 중이던 판은 사라져요</span></button></div>`;
     else if (me && other && linked) action = `<div class="duo-row"><button class="duo-btn primary" data-duo="start"><b>게임 시작</b><span>둘 다 준비됐어요</span></button></div>`;
-    else action = `<p class="duo-note">${linked ? "상대 정보를 받는 중…" : "상대도 이 게임을 열면 자동으로 연결돼요."}</p>`;
+    else action = `<p class="duo-note">${linked ? "상대 정보를 받는 중…" : `상대도 이 게임을 열면 자동으로 연결돼요. 오래 안 되면 위의 연결 표시를 누르거나 <a href="../check/" style="color:inherit">연결 점검</a>을 열어 보세요.`}</p>`;
     return `<div class="duo-lobby">${hero()}
       <div class="duo-panel">
         <div class="duo-head"><h2>같이 할 사람</h2>${connPill()}</div>
@@ -547,6 +549,8 @@ window.Duo = function (game) {
       const c = connInfo();
       return wrapSheet(`<h2>연결 상태 — ${esc(c.txt)}</h2><p id="duo-conn-why">${esc(c.why)}</p>
         <p class="duo-note">우체통 서버 ${upCount()}/${BROKERS.length}곳에 연결됨 · 이 폰: ${ui.isHost ? "방장" : "손님"}. 하던 판은 두 폰에 모두 저장돼 있어서 다시 연결해도 사라지지 않아요.</p>
+        <ul class="duo-note" style="margin:0;padding-left:18px">${ui.clients.map((c, i) => `<li>${esc(BROKERS[i].replace(/^wss?:\/\//, "").replace(/\/.*$/, ""))}: ${c.connected ? "✓ 연결됨" : c._err ? "✗ " + esc(c._err) : "… 시도 중"}</li>`).join("")}</ul>
+        <p class="duo-note">계속 안 되면 <a href="../check/" style="color:inherit">연결 점검 페이지</a>를 열어 결과 화면을 캡처해 주세요.</p>
         <div class="duo-row"><button class="duo-btn primary" data-duo="reconnect"><b>다시 연결하기</b><span>표시가 이상하거나 오래 안 붙으면 눌러 보세요</span></button></div>
         <p class="duo-note">그래도 안 되면 두 폰 모두 와이파이나 데이터가 켜져 있는지 확인하고, 두 폰에서 이 페이지를 새로고침해 주세요.</p>`, "연결 상태");
     }
