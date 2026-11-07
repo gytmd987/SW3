@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>쿼멧</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gowun+Dodum&display=swap">
+<link rel="stylesheet" href="../shared/duo.css?v=93e81db">
+<style>
+/* Layout: a night-sky board of gold lines fills the width; each player's reserve of stars sits above and below it. */
+:root {
+  color-scheme: dark;
+  --bg: #0b1024;
+  --bg2: #141b3a;
+  --panel: rgba(200, 215, 255, .06);
+  --line: rgba(190, 205, 255, .18);
+  --fg: #eef1ff;
+  --muted: #9aa3c7;
+  --accent: #f3c969;
+  --accent-fg: #1b1530;
+  --danger: #ff7a7a;
+  --ok: #8fe0b0;
+  --sheet: #151c3c;
+  --scrim: rgba(3, 5, 15, .65);
+  --f-display: "Black Han Sans", "Gowun Dodum", sans-serif;
+  --f-body: "Gowun Dodum", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --s0: #f6c64f;
+  --s1: #7fc3ff;
+}
+body {
+  background-color: var(--bg);
+  background-image: radial-gradient(120% 70% at 50% 0%, #1d2650, var(--bg));
+  background-attachment: fixed;
+}
+.duo-title { color: var(--accent); font-weight: 400; letter-spacing: .02em; }
+.mark-qm { width: 120px; height: 120px; }
+.qm-who { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); min-height: 30px; }
+.qm-who b { font-family: var(--f-display); font-weight: 400; font-size: 18px; color: var(--fg); }
+.qm-who .turn { margin-left: auto; font-size: 12px; padding: 2px 10px; border-radius: 999px; background: var(--accent); color: var(--accent-fg); }
+.qm-res { display: flex; gap: 2px; }
+.qm-res svg { width: 16px; height: 16px; }
+.qm-res .used { opacity: .18; }
+.qm-board { display: block; width: 100%; max-width: 520px; margin: 0 auto; aspect-ratio: 1; border-radius: 18px;
+  background: radial-gradient(circle at 50% 45%, #1f2a5c, #0f1534 75%); box-shadow: inset 0 0 0 1.5px rgba(243, 201, 105, .25), 0 14px 30px rgba(0, 0, 0, .5); touch-action: manipulation; }
+.qm-board .ln { stroke: rgba(243, 201, 105, .55); stroke-width: .7; stroke-linecap: round; }
+.qm-board .dot { fill: #2c376d; stroke: rgba(243, 201, 105, .6); stroke-width: .5; }
+.qm-board .hit { fill: transparent; cursor: pointer; }
+.qm-board .can { fill: rgba(243, 201, 105, .85); }
+.qm-board .canpush { fill: none; stroke: #ffe39a; stroke-width: .9; stroke-dasharray: 1.4 1; }
+.qm-board .canoff { fill: none; stroke: var(--danger); stroke-width: .9; stroke-dasharray: 1.4 1; }
+.qm-board .place { fill: rgba(243, 201, 105, .35); }
+.qm-board .star { transition: transform .25s ease; }
+.qm-board .s0 { fill: var(--s0); stroke: #8a5a10; stroke-width: .5; }
+.qm-board .s1 { fill: var(--s1); stroke: #1d4f86; stroke-width: .5; }
+.qm-board .sel { stroke: #fff; stroke-width: 1.1; }
+.qm-board .lastmark { fill: none; stroke: rgba(255, 255, 255, .55); stroke-width: .5; }
+.qm-board .win { fill: none; stroke: #fff; stroke-width: 1.4; stroke-linejoin: round; filter: drop-shadow(0 0 2px #fff); }
+.qm-say { margin: 0; text-align: center; font-size: 14px; min-height: 1.5em; text-wrap: balance; }
+.qm-say em { font-style: normal; color: var(--accent); }
+.qm-legend { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); }
+.qm-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: -1px; margin-right: 4px; }
+</style>
+</head>
+<body>
+<div class="duo" id="app"></div>
+<div id="layer"></div>
+<script src="../shared/duo.js?v=93e81db"></script>
+<script src="engine.js?v=93e81db"></script>
+<script>
+(() => {
+"use strict";
+const { esc } = DuoUtil;
+const E = window.QME;
+const XY = i => [50 + E.PTS[i][0] * 14, 50 + E.PTS[i][1] * 14];
+const starPath = (cx, cy, r) => { let d = ""; for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * .45 : r; d += (k ? "L" : "M") + (cx + Math.cos(a) * rr).toFixed(2) + " " + (cy + Math.sin(a) * rr).toFixed(2); } return d + "Z"; };
+const smallStar = (s, used) => `<svg viewBox="0 0 20 20" class="${used ? "used" : ""}"><path d="${starPath(10, 10.5, 9)}" fill="var(--s${s})"/></svg>`;
+const MARK = `<svg class="mark-qm" viewBox="0 0 120 120" aria-hidden="true"><rect x="4" y="4" width="112" height="112" rx="16" fill="#141b3a"/><g stroke="#f3c969" stroke-width="1.6" fill="none" opacity=".8"><rect x="18" y="18" width="84" height="84"/><rect x="32" y="32" width="56" height="56"/><rect x="46" y="46" width="28" height="28"/><path d="M60 18V102M18 60H102M18 18L102 102M102 18L18 102"/></g><path d="${starPath(32, 32, 8)}" fill="#f6c64f"/><path d="${starPath(60, 32, 8)}" fill="#f6c64f"/><path d="${starPath(60, 60, 8)}" fill="#f6c64f"/><path d="${starPath(32, 60, 8)}" fill="#f6c64f"/><path d="${starPath(102, 102, 8)}" fill="#7fc3ff"/><path d="${starPath(88, 60, 8)}" fill="#7fc3ff"/></svg>`;
+
+const game = {
+  id: "qomet",
+  title: "쿼멧",
+  mark: MARK,
+  tagline: "별을 놓거나 한 칸 밀어 옮겨요. 내 별 네 개로 정사각형을 먼저 만들면 이겨요.",
+  setup(players, opts, env) { const prev = env && env.prev; return E.setup(prev ? 1 - prev.first : (Math.random() < .5 ? 0 : 1)); },
+  apply(g, seat, a, env) { return E.apply(g, seat, a, env.names); },
+  result(g, ctx) {
+    if (g.winner == null) return null;
+    const own = g.last && g.last.seat === g.winner;
+    return { title: `${esc(ctx.names[g.winner])} 님 승리!`, html: `<p class="sub" style="text-align:center;margin:0">${own ? "별 네 개로 정사각형을 완성했어요" : "상대가 민 별 덕분에 정사각형이 생겼어요"}. 모두 ${g.moves}수.</p>` };
+  },
+  render(ctx) {
+    const g = ctx.g, N = ctx.names, ui = ctx.ui;
+    const me = ctx.me < 0 ? 0 : ctx.me, op = 1 - me, spect = ctx.me < 0;
+    const myTurn = !spect && g.turn === me && g.winner == null;
+    const legal = myTurn ? E.legal(g, me) : [];
+    if (ui.sel != null && (!myTurn || g.board[ui.sel] !== me)) ui.sel = null;
+    const moveTo = ui.sel != null ? legal.filter(a => a.type === "move" && a.from === ui.sel) : [];
+    const canPlace = new Set(legal.filter(a => a.type === "place").map(a => a.at));
+    const movable = new Set(legal.filter(a => a.type === "move").map(a => a.from));
+
+    let svg = E.LINES.map(l => { const [x1, y1] = XY(l[0]), [x2, y2] = XY(l[l.length - 1]); return `<line class="ln" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`; }).join("");
+    for (let i = 0; i < 25; i++) { const [x, y] = XY(i); svg += `<circle class="dot" cx="${x}" cy="${y}" r="1.6"/>`; }
+    if (g.last) { const p = g.last.type === "place" ? g.last.at : g.last.to; const [x, y] = XY(p); svg += `<circle class="lastmark" cx="${x}" cy="${y}" r="6.2"/>`; }
+    // 놓을 수 있는 빈 점 (별을 고르지 않았을 때)
+    if (myTurn && ui.sel == null) canPlace.forEach(i => { const [x, y] = XY(i); svg += `<circle class="place" cx="${x}" cy="${y}" r="1.6"/>`; });
+    // 고른 별이 갈 수 있는 곳
+    moveTo.forEach(a => {
+      const m = E.moves(g, me).find(x => x.from === a.from && x.to === a.to); const [x, y] = XY(a.to);
+      svg += m.push ? `<circle class="${m.push.to === -1 ? "canoff" : "canpush"}" cx="${x}" cy="${y}" r="5.4"/>` : `<circle class="can" cx="${x}" cy="${y}" r="2"/>`;
+    });
+    if (g.square) { const pts = g.square.map(i => XY(i).join(",")).join(" "); svg += `<polygon class="win" points="${pts}"/>`; }
+    g.board.forEach((v, i) => { if (v < 0) return; const [x, y] = XY(i); svg += `<path class="star s${v} ${ui.sel === i ? "sel" : ""}" d="${starPath(x, y, 4.6)}"/>`; });
+    // 누를 자리 (맨 위)
+    for (let i = 0; i < 25; i++) {
+      const [x, y] = XY(i);
+      const target = moveTo.some(a => a.to === i), mine = movable.has(i) || g.board[i] === me, place = ui.sel == null && canPlace.has(i);
+      if (myTurn && (target || mine || place || ui.sel != null)) svg += `<circle class="hit" cx="${x}" cy="${y}" r="6.6" data-a="pt" data-i="${i}" role="button" aria-label="점 ${i + 1}"/>`;
+    }
+    const board = `<svg class="qm-board" viewBox="0 0 100 100" role="img" aria-label="쿼멧 판">${svg}</svg>`;
+    const who = s => `<div class="qm-who"><b>${s === me && !spect ? "나 (" + esc(N[s]) + ")" : esc(N[s])}</b><span class="qm-res" aria-label="남은 별 ${g.reserve[s]}개">${Array.from({ length: E.STARS }, (_, k) => smallStar(s, k >= g.reserve[s])).join("")}</span>${g.turn === s && g.winner == null ? `<span class="turn">차례</span>` : ""}</div>`;
+
+    let say;
+    if (g.winner != null) say = `<em>${esc(N[g.winner])}</em> 님의 별자리가 완성됐어요!`;
+    else if (spect) say = `${esc(N[g.turn])} 님 차례`;
+    else if (!myTurn) say = `${esc(N[op])} 님이 고민 중이에요…`;
+    else if (!legal.length) say = `둘 수 있는 수가 없어요`;
+    else if (ui.sel != null) say = moveTo.length ? "갈 곳을 누르세요. <em>점선 동그라미</em>는 별을 밀어내는 자리, 빨간 점선은 판 밖으로 밀어내요" : "이 별은 지금 움직일 수 없어요";
+    else say = g.reserve[me] ? "빈 점을 눌러 <em>별을 놓거나</em>, 내 별을 눌러 <em>옮기세요</em>" : "남은 별이 없어요. 내 별을 눌러 옮기세요";
+    const pass = myTurn && !legal.length ? `<button class="duo-btn" data-a="pass"><b>넘기기</b><span>할 수 있는 수가 없어요</span></button>` : "";
+    return `${who(op)}${board}${who(me)}<p class="qm-say">${say}</p>${pass}
+      <div class="qm-legend"><span><i style="background:var(--s0)"></i>${esc(N[0])}</span><span><i style="background:var(--s1)"></i>${esc(N[1])}</span><span>흰 테두리: 방금 둔 자리</span></div>`;
+  },
+  onClick(el, ctx) {
+    const g = ctx.g, ui = ctx.ui, a = el.dataset.a, me = ctx.me;
+    if (a === "pass") { ctx.act({ type: "pass" }); return; }
+    if (a !== "pt") return;
+    const i = +el.dataset.i;
+    if (ui.sel != null) {
+      if (i === ui.sel) { ui.sel = null; ctx.rerender(); return; }
+      if (g.board[i] === me) { ui.sel = i; ctx.rerender(); return; }
+      const ok = E.legal(g, me).some(x => x.type === "move" && x.from === ui.sel && x.to === i);
+      if (ok) { if (ctx.act({ type: "move", from: ui.sel, to: i })) ui.sel = null; }
+      else { ui.sel = null; ctx.rerender(); }
+      return;
+    }
+    if (g.board[i] === me) { ui.sel = i; ctx.rerender(); return; }
+    if (g.board[i] === -1) {
+      if (E.repeats(g, me, { type: "place", at: i })) { ctx.toast("방금 상대 수를 그대로 되돌리는 수는 안 돼요"); return; }
+      ctx.act({ type: "place", at: i });
+    }
+  },
+  changed(prev, g, ctx) {
+    if (g.last && g.last.pushed === "off" && g.last.seat !== ctx.me) ctx.toast("별 하나가 판 밖으로 밀려났어요");
+  },
+  rules: `
+  <p>밤하늘 판 위에 별을 놓고 밀어, <b>내 별 네 개로 정사각형</b>을 먼저 만들면 이기는 2인 추상 전략 게임이에요. 한 판 15분쯤 걸려요.</p>
+  <h3>판과 준비</h3>
+  <p>판에는 점이 25개 있어요. 크기가 다른 정사각형 세 개의 꼭짓점과 변 가운데, 그리고 한가운데 점이에요. 점들은 금색 선으로 이어져 있어요: 각 정사각형의 변, 가운데를 지나는 가로·세로선, 두 대각선.</p>
+  <p>각자 별 7개를 가지고 시작해요. 판은 비어 있어요.</p>
+  <h3>내 차례 (둘 중 하나)</h3>
+  <ol><li><b>별 놓기</b>: 남은 별 하나를 아무 빈 점에 놓아요.</li>
+  <li><b>별 옮기기</b>: 판 위의 내 별 하나를 선을 따라 <b>바로 옆 점</b>으로 옮겨요. 가로·세로·대각선 모두 선이 있으면 돼요.</li></ol>
+  <h3>밀기</h3>
+  <ul><li>옮길 곳에 별이 있으면 (누구 별이든) 그 별을 <b>같은 방향으로 한 칸 밀어내요</b>.</li>
+  <li>한 번에 별 <b>하나만</b> 밀 수 있어요. 밀려날 자리에 또 별이 있으면 그쪽으로는 못 가요.</li>
+  <li>선 끝에서 밀리면 별은 <b>판 밖으로</b> 나가 주인 손으로 돌아가요. 다시 놓을 수 있어요.</li></ul>
+  <h3>승리</h3>
+  <p>내 별 네 개가 <b>정사각형</b>의 네 꼭짓점이 되고, 네 변이 모두 판의 선 위에 있으면 바로 이겨요. 크기는 상관없어요. 내가 민 별 때문에 상대 정사각형만 생기면 상대가 이겨요.</p>
+  <h3>이 앱에서 정한 것</h3>
+  <ul><li>상대가 방금 둔 수를 그대로 되돌려 바로 전 판으로 만드는 수는 안 돼요 (끝없이 반복되는 걸 막아요).</li>
+  <li>할 수 있는 수가 없으면 넘겨요. 첫 판 선은 무작위, "한 판 더"는 번갈아 가며 먼저 해요.</li>
+  <li>원작 규칙서를 직접 보지 못하고 소개 글들로 만들었어요. 원작과 다른 점이 보이면 알려 주세요.</li></ul>
+  <h3>화면 보는 법</h3>
+  <ul><li>빈 점을 누르면 바로 별이 놓여요. 내 별을 누르면 갈 수 있는 곳이 보여요. 노란 점은 그냥 이동, 점선 동그라미는 밀어내기, 빨간 점선은 판 밖으로 밀어내기예요.</li>
+  <li>같은 별을 다시 누르면 선택이 풀려요. 흰 테두리는 방금 상대가 둔 자리예요.</li></ul>`,
+};
+Duo(game);
+})();
+</script>
+</body>
+</html>
