@@ -198,7 +198,7 @@ function setup(n, rnd, opts) {
   return {
     n, mode: opts.mode || "classic", hard: !!opts.hard, slots: pz.slots, rules: pz.rules, perm, answer: pz.answer, round: 1, phase: "play",
     solo: !!opts.solo,
-    p: (opts.solo ? [0] : [0, 1]).map(() => ({ tests: [], done: false, guess: null, out: false, miss: 0 })),
+    p: Array.from({ length: opts.solo ? 1 : opts.players || 2 }, () => ({ tests: [], done: false, guess: null, out: false, miss: 0 })),
     winner: null, log: [],
   };
 }
@@ -233,8 +233,10 @@ function resolve(g, N) {
   right.forEach(s => g.log.push(`${g.round}라운드: ${N[s]} 님이 정답을 맞혔어요 (질문 ${used(g.p[s])}번)`));
   if (right.length) {
     g.phase = "over";
-    if (right.length === 2) { const [a, b] = right.map(s => used(g.p[s])); g.winner = a === b ? "tie" : a < b ? 0 : 1; }
-    else g.winner = right[0];
+    // 같은 라운드에 여럿이 맞히면 질문을 가장 적게 한 사람. 그것도 같으면 무승부
+    const best = Math.min(...right.map(s => used(g.p[s]))), top = right.filter(s => used(g.p[s]) === best);
+    g.winner = top.length > 1 ? "tie" : top[0];
+    g.tied = top.length > 1 ? top : null;
     return;
   }
   if (g.p.every(pl => pl.out)) { g.phase = "over"; g.winner = "none"; return; }

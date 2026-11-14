@@ -49,7 +49,7 @@ body {
 .ub-timer i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #ffcf5a, #ff9a3c); transition: width .2s linear; }
 .ub-timer i.low { background: linear-gradient(90deg, #ff6b6b, #ff9a3c); }
 .ub-timer span { position: relative; display: block; text-align: center; line-height: 26px; font-family: var(--f-display); font-size: 17px; color: #3b1733; mix-blend-mode: normal; }
-.ub-status { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted); }
+.ub-status { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 13px; color: var(--muted); }
 .ub-status b { color: var(--fg); font-weight: 400; }
 .ub-status .done { color: var(--ok); }
 
@@ -173,20 +173,20 @@ function newRound(g) {
   g.round += 1;
   g.rid = (g.rid || 0) + 1;
   g.puzzle = genPuzzle(g.k);
-  g.times = [null, null];
+  g.times = g.gems.map(() => null);
   g.phase = "solving";
   g.award = null;
   return g;
 }
 function score(g, N) {
-  const solved = [0, 1].filter(s => g.times[s] >= 0).sort((a, b) => g.times[a] - g.times[b]);
-  const award = [0, 0];
-  if (solved[0] != null) award[solved[0]] = 3;
-  if (solved[1] != null) award[solved[1]] = 1;
-  g.gems = [g.gems[0] + award[0], g.gems[1] + award[1]];
+  const seats = g.gems.map((_, s) => s);
+  const solved = seats.filter(s => g.times[s] >= 0).sort((a, b) => g.times[a] - g.times[b]);
+  const award = seats.map(() => 0), pay = seats.length === 2 ? [3, 1] : [3, 2, 1];   // 빨리 푼 순서대로
+  solved.forEach((s, k) => { award[s] = pay[k] || 0; });
+  g.gems = g.gems.map((v, s) => v + award[s]);
   g.award = award;
   g.history.push({ round: g.round, times: g.times.slice(), award });
-  g.log.push(`${g.round}번째 퍼즐 — ${[0, 1].map(s => `${N[s]} ${g.times[s] >= 0 ? (g.times[s] / 1000).toFixed(1) + "초" : "실패"}`).join(", ")}`);
+  g.log.push(`${g.round}번째 퍼즐 — ${seats.map(s => `${N[s]} ${g.times[s] >= 0 ? (g.times[s] / 1000).toFixed(1) + "초" : "실패"}`).join(", ")}`);
   g.phase = "scored";
   if (g.round >= g.rounds) g.over = true;
 }
@@ -201,8 +201,9 @@ const game = {
     { id: "k", label: "조각 수", def: 3, choices: [{ v: 3, label: "3조각 (60초)" }, { v: 4, label: "4조각 (90초)" }] },
     { id: "rounds", label: "퍼즐 수", def: 6, choices: [{ v: 4, label: "4판" }, { v: 6, label: "6판" }, { v: 9, label: "9판" }] },
   ],
+  players: [2, 3, 4],
   setup(players, opts, env) {
-    const g = { k: +opts.k || 3, rounds: +opts.rounds || 6, round: 0, gems: [0, 0], history: [], log: [], over: false };
+    const g = { k: +opts.k || 3, rounds: +opts.rounds || 6, round: 0, gems: players.map(() => 0), history: [], log: [], over: false };
     return newRound(g);
   },
   apply(g, seat, a, env) {
@@ -213,7 +214,7 @@ const game = {
         if (!validLayout(g.puzzle, a.layout) || !(a.ms > 0)) return null;
         g.times[seat] = Math.round(a.ms);
       } else g.times[seat] = -1;
-      if (g.times[0] != null && g.times[1] != null) score(g, N);
+      if (g.times.every(t => t != null)) score(g, N);
       return g;
     }
     if (a.type === "next") {
@@ -224,32 +225,33 @@ const game = {
   },
   result(g, ctx) {
     if (!g.over || g.phase !== "scored") return null;
-    const [a, b] = g.gems, N = ctx.names;
-    const title = a === b ? "무승부!" : `${esc(N[a > b ? 0 : 1])} 님 승리!`;
-    return { title, html: `<table class="duo-table"><thead><tr><th>퍼즐</th><th>${esc(N[0])}</th><th>${esc(N[1])}</th></tr></thead><tbody>
-      ${g.history.map(h => `<tr><td>${h.round}</td>${[0, 1].map(s => `<td class="num">${h.times[s] >= 0 ? secs(h.times[s]) + "초" : "—"} ${h.award[s] ? `(+${h.award[s]})` : ""}</td>`).join("")}</tr>`).join("")}
-      <tr><td><b>보석</b></td><td class="num"><b>${a}</b></td><td class="num"><b>${b}</b></td></tr></tbody></table>` };
+    const N = ctx.names, seats = g.gems.map((_, s) => s), best = Math.max(...g.gems), top = seats.filter(s => g.gems[s] === best);
+    const title = top.length > 1 ? `무승부! (${top.map(s => esc(N[s])).join(", ")})` : `${esc(N[top[0]])} 님 승리!`;
+    return { title, html: `<table class="duo-table"><thead><tr><th>퍼즐</th>${seats.map(s => `<th>${esc(N[s])}</th>`).join("")}</tr></thead><tbody>
+      ${g.history.map(h => `<tr><td>${h.round}</td>${seats.map(s => `<td class="num">${h.times[s] >= 0 ? secs(h.times[s]) + "초" : "—"} ${h.award[s] ? `(+${h.award[s]})` : ""}</td>`).join("")}</tr>`).join("")}
+      <tr><td><b>보석</b></td>${seats.map(s => `<td class="num"><b>${g.gems[s]}</b></td>`).join("")}</tr></tbody></table>` };
   },
   render(ctx) {
     const g = ctx.g, N = ctx.names;
-    const me = ctx.me < 0 ? 0 : ctx.me, op = 1 - me, spect = ctx.me < 0;
+    const me = ctx.me < 0 ? 0 : ctx.me, spect = ctx.me < 0;
+    const ops = g.gems.map((_, s) => s).filter(s => s !== me), GC = ["#3fb6d9", "#b46ee0", "#8bd450"];
     const solving = g.phase === "solving" && !spect && g.times[me] == null;
-    const gems = `<div class="ub-gems">${[me, op].map((s, i) => `<span class="g">${GEM(i ? "#3fb6d9" : "#ffcf5a")} ${esc(N[s])} <b>${g.gems[s]}</b></span>`).join("")}</div>`;
+    const gems = `<div class="ub-gems">${[me, ...ops].map((s, i) => `<span class="g">${GEM(i ? GC[(i - 1) % 3] : "#ffcf5a")} ${esc(N[s])} <b>${g.gems[s]}</b></span>`).join("")}</div>`;
     const top = `<div class="ub-top">${gems}<span class="ub-round">${g.round}/${g.rounds}번째 퍼즐 · ${g.k}조각</span></div>`;
 
     let mid = "";
     if (g.phase === "solving") {
-      const oppTxt = g.times[op] == null ? "푸는 중…" : g.times[op] >= 0 ? `<span class="done">${secs(g.times[op])}초에 완성!</span>` : "시간 초과";
-      const myTxt = g.times[me] == null ? "" : g.times[me] >= 0 ? `<span class="done">${secs(g.times[me])}초에 완성!</span>` : "시간 초과";
+      const stTxt = s => g.times[s] == null ? "푸는 중…" : g.times[s] >= 0 ? `<span class="done">${secs(g.times[s])}초에 완성!</span>` : "시간 초과";
+      const myTxt = g.times[me] == null ? "" : stTxt(me);
       mid = `<div class="ub-timer" id="ub-timer"><i style="width:100%"></i><span>${solving ? "" : "—"}</span></div>
-        ${myTxt || oppTxt ? `<div class="ub-status"><span>${myTxt ? `나 <b>${myTxt}</b>` : ""}</span>${oppTxt ? `<span>${esc(N[op])} <b>${oppTxt}</b></span>` : ""}</div>` : ""}`;
+        <div class="ub-status">${myTxt ? `<span>나 <b>${myTxt}</b></span>` : ""}${ops.map(op => `<span>${esc(N[op])} <b>${stTxt(op)}</b></span>`).join("")}</div>`;
     }
     let body;
     if (g.phase === "scored") {
       const h = g.history[g.history.length - 1];
       body = `<div class="duo-panel"><h2>${h.round}번째 퍼즐 결과</h2>
-        <table class="duo-table"><tbody>${[0, 1].map(s => `<tr><td>${esc(N[s])}</td><td class="num">${h.times[s] >= 0 ? secs(h.times[s]) + "초" : "못 풀었어요"}</td><td class="num">${h.award[s] ? `보석 +${h.award[s]}` : ""}</td></tr>`).join("")}</tbody></table>
-        ${g.over || spect ? "" : `<div class="duo-row"><button class="duo-btn primary" data-a="next"><b>다음 퍼즐</b><span>누르면 둘 다 바로 시작해요</span></button></div>`}</div>
+        <table class="duo-table"><tbody>${g.gems.map((_, s) => s).map(s => `<tr><td>${esc(N[s])}</td><td class="num">${h.times[s] >= 0 ? secs(h.times[s]) + "초" : "못 풀었어요"}</td><td class="num">${h.award[s] ? `보석 +${h.award[s]}` : ""}</td></tr>`).join("")}</tbody></table>
+        ${g.over || spect ? "" : `<div class="duo-row"><button class="duo-btn primary" data-a="next"><b>다음 퍼즐</b><span>누르면 모두 바로 시작해요</span></button></div>`}</div>
         ${!spect && g.times[me] < 0 ? `<p class="ub-say">정답은 이렇게 놓는 거였어요</p>` : ""}
         <div class="ub-stage" id="ub-stage" data-show="solution"></div>`;
     } else if (solving) {
@@ -258,9 +260,9 @@ const game = {
         <p class="ub-say">조각을 끌어다 구멍에 맞춰 놓으세요. 모든 퍼즐은 <em>돌리기만으로</em> 풀 수 있어요.</p>
         <div class="ub-tools"><button class="duo-btn warn" data-a="giveup"><b>${ctx.ui.giveArm ? "정말 포기할까요? 한 번 더 누르기" : "포기하기"}</b><span>이번 퍼즐은 보석 없이 넘겨요</span></button></div>`;
     } else if (!spect && g.times[me] != null) {
-      body = `<p class="ub-say">${g.times[me] >= 0 ? "완성!" : "이번 퍼즐은 넘겼어요. 정답은 이렇게 놓는 거였어요."} ${esc(N[op])} 님이 끝나길 기다리는 중…</p><div class="ub-stage" id="ub-stage" data-show="solution"></div>`;
+      body = `<p class="ub-say">${g.times[me] >= 0 ? "완성!" : "이번 퍼즐은 넘겼어요. 정답은 이렇게 놓는 거였어요."} ${ops.filter(s => g.times[s] == null).map(s => esc(N[s])).join(", ")} 님이 끝나길 기다리는 중…</p><div class="ub-stage" id="ub-stage" data-show="solution"></div>`;
     } else {
-      body = `<div class="ub-hidden">두 사람이 퍼즐을 푸는 중이에요</div>`;
+      body = `<div class="ub-hidden">다른 사람들이 퍼즐을 푸는 중이에요</div>`;
     }
     return top + mid + body;
   },
@@ -309,9 +311,9 @@ const game = {
   <p>우봉고는 누가 더 빨리 퍼즐을 푸는지 겨루는 게임이에요. 퍼즐 카드의 구멍을 주어진 조각으로 빈틈없이 채우면 완성이에요.</p>
   <h3>한 판</h3>
   <ol>
-    <li>둘에게 <b>같은 퍼즐</b>과 같은 조각이 주어지고, 모래시계가 돌아가기 시작해요.</li>
+    <li>모두(2~4명)에게 <b>같은 퍼즐</b>과 같은 조각이 주어지고, 모래시계가 돌아가기 시작해요.</li>
     <li>조각을 <b>돌려서</b> 구멍에 맞춰 놓아요. 조각은 모두 써야 하고, 겹치거나 구멍 밖으로 나가면 안 돼요. 이 앱의 퍼즐은 모두 뒤집지 않고 돌리기만으로 풀려요.</li>
-    <li>먼저 완성한 사람은 <b>보석 3개</b>, 시간 안에 늦게라도 완성한 사람은 <b>보석 1개</b>를 받아요.</li>
+    <li>2명이면 먼저 완성한 사람이 <b>보석 3개</b>, 시간 안에 늦게라도 완성한 사람이 <b>보석 1개</b>를 받아요. 3~4명이면 완성한 순서대로 <b>3개 · 2개 · 1개</b>예요.</li>
     <li>못 풀겠으면 "포기하기"로 넘길 수 있어요. 결과 화면에서 정답을 보여 줘요.</li>
   </ol>
   <h3>게임 끝</h3>
