@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dokdo&family=Gowun+Dodum&display=swap">
-<link rel="stylesheet" href="../shared/duo.css?v=93e81db">
+<link rel="stylesheet" href="../shared/duo.css?v=6962005">
 <style>
 /* Layout: a grimy checkered kitchen floor — the rival's face-up critters on top, the card being bluffed in the middle, your critters and hand below. */
 :root {
@@ -94,6 +94,9 @@ body {
 .cr-claims button[aria-pressed=true] { border-color: var(--accent); background: rgba(232, 197, 71, .18); color: var(--accent); }
 .cr-claims button .lie { font-size: 10px; color: var(--danger); }
 .cr-act { display: flex; gap: 8px; }
+.cr-to { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.cr-to button { padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: transparent; font-size: 14px; }
+.cr-to button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); background: var(--panel); }
 .cr-act .duo-btn { flex: 1; }
 .cr-act .duo-btn.true b { color: var(--ok); }
 .cr-act .duo-btn.false b { color: var(--danger); }
@@ -104,7 +107,7 @@ body {
 <body>
 <div class="duo" id="app"></div>
 <div id="layer"></div>
-<script src="../shared/duo.js?v=93e81db"></script>
+<script src="../shared/duo.js?v=6962005"></script>
 <script>
 (() => {
 "use strict";
@@ -139,37 +142,54 @@ const backHTML = () => `<div class="cr-back" aria-label="뒤집힌 카드">${ART
 const MARK = `<svg class="mark-cr" viewBox="0 0 64 64" aria-hidden="true">${ART[0].replace(/^<svg[^>]*>|<\/svg>$/g, "")}</svg>`;
 
 /* ───── rules engine ───── */
-function deal(hand) {
+function deal(hand, n) {
   const deck = []; let id = 0;
   for (let a = 0; a < 8; a++) for (let k = 0; k < 8; k++) deck.push({ id: id++, a });
   shuffle(deck);
-  const n = hand === "short" ? 12 : 32;
-  return [deck.slice(0, n), deck.slice(32, 32 + n)];
+  const each = hand === "short" ? 12 : Math.floor(64 / n);       // 정식: 64장을 똑같이 나눠요 (남는 장은 빼 둬요)
+  return Array.from({ length: n }, (_, s) => deck.slice(s * each, s * each + each));
 }
+const seatsOf = g => g.hands.map((_, s) => s);
+// 예전(2인 전용) 판은 건넨 카드에 받는 사람 정보가 없어요
+const fixOld = g => { if (g.offer && g.offer.to == null) { g.offer.to = 1 - g.offer.from; g.offer.seen = [g.offer.from]; } return g; };
+// 지금 이 카드를 아직 못 본 사람들 (넘길 수 있는 사람)
+const unseen = g => g.offer ? seatsOf(g).filter(s => s !== g.offer.to && !g.offer.seen.includes(s)) : [];
 const game = {
   id: "cockroach",
   title: "바퀴벌레 포커",
   mark: MARK,
   tagline: "\"이건 쥐야.\" 진짜일까, 거짓말일까? 같은 벌레 네 마리가 내 앞에 쌓이면 져요.",
-  options: [{ id: "hand", label: "손패", def: "full", choices: [{ v: "full", label: "32장씩 (정식)" }, { v: "short", label: "12장씩 (짧게)" }] }],
+  options: [{ id: "hand", label: "손패", def: "full", choices: [{ v: "full", label: "카드를 모두 나눠 갖기 (정식)" }, { v: "short", label: "12장씩 (짧게)" }] }],
+  players: [2, 3, 4],
   setup(players, opts) {
-    return { hands: deal(opts.hand), rows: [Array(8).fill(0), Array(8).fill(0)], turn: rnd(2), phase: "give", offer: null, last: null, loser: null, why: "", log: [] };
+    const n = players.length;
+    return { hands: deal(opts.hand, n), rows: players.map(() => Array(8).fill(0)), turn: rnd(n), phase: "give", offer: null, last: null, loser: null, why: "", log: [] };
   },
   apply(g, seat, a, env) {
-    const N = env.names;
+    const N = env.names, n = g.hands.length;
     if (g.loser != null) return null;
+    fixOld(g);
+    const target = a.to == null && n === 2 ? 1 - seat : +a.to;   // 둘이면 받을 사람이 정해져 있어요
     if (a.type === "give") {
       if (g.phase !== "give" || seat !== g.turn || !(a.claim >= 0 && a.claim < 8)) return null;
+      if (!(target >= 0 && target < n) || target === seat) return null;
       const i = g.hands[seat].findIndex(c => c.id === a.id);
       if (i < 0) return null;
       const card = g.hands[seat].splice(i, 1)[0];
-      g.offer = { card, claim: a.claim, from: seat };
+      g.offer = { card, claim: a.claim, from: seat, to: target, seen: [seat] };
       g.phase = "call";
-      g.log.push(`${N[seat]}: "이건 ${ya(a.claim)}."`);
+      g.log.push(`${N[seat]} → ${N[target]}: "이건 ${ya(a.claim)}."`);
+      return g;
+    }
+    if (a.type === "pass") {                                   // 몰래 보고 다른 사람에게 넘기기
+      if (g.phase !== "call" || seat !== g.offer.to || !(a.claim >= 0 && a.claim < 8) || !unseen(g).includes(target)) return null;
+      g.offer.seen.push(seat);
+      g.offer.from = seat; g.offer.to = target; g.offer.claim = a.claim;
+      g.log.push(`${N[seat]} 님이 몰래 보고 → ${N[target]}: "이건 ${ya(a.claim)}."`);
       return g;
     }
     if (a.type === "call") {
-      if (g.phase !== "call" || seat !== 1 - g.turn || (a.say !== "true" && a.say !== "false")) return null;
+      if (g.phase !== "call" || seat !== g.offer.to || (a.say !== "true" && a.say !== "false")) return null;
       const { card, claim, from } = g.offer;
       const truth = card.a === claim;
       const right = (a.say === "true") === truth;
@@ -187,29 +207,36 @@ const game = {
   },
   result(g, ctx) {
     if (g.loser == null) return null;
-    const N = ctx.names, w = 1 - g.loser;
-    return { title: `${esc(N[w])} 님 승리!`, html: `<p style="text-align:center;margin:0">${esc(N[g.loser])} 님 앞에 ${esc(g.why)}</p>
+    const N = ctx.names, winners = seatsOf(g).filter(s => s !== g.loser);
+    return { title: winners.length > 1 ? `${esc(N[g.loser])} 님이 졌어요!` : `${esc(N[winners[0]])} 님 승리!`, html: `<p style="text-align:center;margin:0">${esc(N[g.loser])} 님 앞에 ${esc(g.why)}</p>
       <div class="cr-row" style="margin-top:4px">${g.rows[g.loser].map((n, a) => pileHTML(a, n, false)).join("")}</div>` };
   },
   render(ctx) {
-    const g = ctx.g, N = ctx.names, ui = ctx.ui;
-    const me = ctx.me < 0 ? 0 : ctx.me, op = 1 - me, spect = ctx.me < 0;
+    const g = fixOld(ctx.g), N = ctx.names, ui = ctx.ui;
+    const me = ctx.me < 0 ? 0 : ctx.me, spect = ctx.me < 0, n = g.hands.length;
+    const ops = Array.from({ length: n - 1 }, (_, k) => (me + 1 + k) % n);
+    const o = g.offer;
     const giving = !spect && g.phase === "give" && g.turn === me && g.loser == null;
-    const calling = !spect && g.phase === "call" && g.turn === op && g.loser == null;
+    const calling = !spect && g.phase === "call" && o && o.to === me && g.loser == null;
+    const canPass = calling && unseen(g).length > 0;
     const lastKey = g.last ? g.last.card.id : -1;
     const fresh = ui.seenLast !== lastKey; ui.seenLast = lastKey;
     const newPile = g.last && fresh ? g.last.taker + ":" + g.last.card.a : "";
+    const offerKey = o ? o.card.id + ":" + o.seen.length : "";
+    if (ui.offerKey !== offerKey) { ui.offerKey = offerKey; ui.peek = false; ui.claim = null; ui.to = null; }
+    if (n === 2) ui.to = 1 - me;
 
-    const row = s => `<div class="cr-row">${g.rows[s].map((n, a) => pileHTML(a, n, newPile === s + ":" + a)).join("")}</div>`;
-    const who = (s, label) => `<div class="cr-who"><b>${label}</b><span>손패 ${g.hands[s].length}장</span>${(g.phase === "give" ? g.turn : 1 - g.turn) === s && g.loser == null ? `<span class="pill">${g.phase === "give" ? "건넬 차례" : "판단할 차례"}</span>` : ""}</div>`;
+    const row = s => `<div class="cr-row">${g.rows[s].map((k, a) => pileHTML(a, k, newPile === s + ":" + a)).join("")}</div>`;
+    const actor = g.phase === "give" ? g.turn : o ? o.to : -1;
+    const who = (s, label) => `<div class="cr-who"><b>${label}</b><span>손패 ${g.hands[s].length}장</span>${actor === s && g.loser == null ? `<span class="pill">${g.phase === "give" ? "건넬 차례" : "판단할 차례"}</span>` : ""}</div>`;
 
     // 가운데: 지금 건네진 카드 또는 방금 공개된 카드
     let table;
-    if (g.phase === "call" && g.offer) {
-      const o = g.offer;
-      table = `<div class="cr-table"><div class="slot">${backHTML()}</div><div class="talk">
-        <div class="cr-bubble a${o.claim}">${esc(N[o.from])}: "이건 <b>${ANI[o.claim]}</b>${jong(ANI[o.claim]) ? "이야" : "야"}."</div>
-        <span class="duo-note">${calling ? "진짜일까요, 거짓말일까요?" : `${esc(N[op])} 님이 고민 중…`}</span></div></div>`;
+    if (g.phase === "call" && o) {
+      const showFace = calling && ui.peek;
+      table = `<div class="cr-table"><div class="slot">${showFace ? cardHTML(o.card.a) : backHTML()}</div><div class="talk">
+        <div class="cr-bubble a${o.claim}">${esc(N[o.from])} → ${o.to === me && !spect ? "나" : esc(N[o.to])}: "이건 <b>${ANI[o.claim]}</b>${jong(ANI[o.claim]) ? "이야" : "야"}."</div>
+        <span class="duo-note">${calling ? (ui.peek ? "몰래 본 카드예요. 누구에게, 뭐라고 넘길까요?" : "진짜일까요, 거짓말일까요?") : `${esc(N[o.to])} 님이 고민 중…`}${o.seen.length > 1 ? ` · 이미 본 사람: ${o.seen.map(s => esc(N[s])).join(", ")}` : ""}</span></div></div>`;
     } else if (g.last) {
       const l = g.last;
       table = `<div class="cr-table"><div class="slot">${cardHTML(l.card.a, fresh ? "cr-flip" : "")}</div><div class="talk">
@@ -218,28 +245,37 @@ const game = {
         <span class="duo-note">${l.truth ? "진짜였어요" : `거짓말이었어요 (실제는 ${ANI[l.card.a]})`} · ${esc(N[l.taker])} 님이 가져감</span></div></div>`;
     } else table = `<div class="cr-table"><span class="duo-note">아직 아무도 카드를 건네지 않았어요</span></div>`;
 
+    // 누구에게 · 뭐라고 고르기 (건네기와 넘기기에 같이 써요)
+    const truthOf = ui.peek && o ? o.card.a : ui.sel;
+    const targets = calling ? unseen(g) : ops;
+    const pickTo = n > 2 ? `<div class="cr-to" role="group" aria-label="누구에게">${targets.map(s => `<button data-a="to" data-v="${s}" aria-pressed="${ui.to === s}">${esc(N[s])}</button>`).join("")}</div>` : "";
+    const claims = `<div class="cr-claims" role="group" aria-label="뭐라고 말할까">${ANI.map((nm, a) => `<button data-a="claim" data-v="${a}" aria-pressed="${ui.claim === a}">${ART[a]}<span>${nm}</span>${a !== truthOf ? `<span class="lie">거짓말</span>` : `<span class="lie" style="color:var(--ok)">진실</span>`}</button>`).join("")}</div>`;
+    const ready = ui.claim != null && ui.to != null;
+    const sendBtn = kind => ready ? `<div class="cr-act"><button class="duo-btn primary center" data-a="${kind}"><b>${esc(N[ui.to])} 님에게 "이건 ${ya(ui.claim)}" 하고 ${kind === "give" ? "건네기" : "넘기기"}</b><span>${ui.claim === truthOf ? "진실을 말해요" : `사실은 ${ANI[truthOf]}`}</span></button></div>` : "";
+
     let say = "", controls = "";
     if (g.loser != null) say = "";
-    else if (spect) say = g.phase === "give" ? `${esc(N[g.turn])} 님이 건넬 카드를 고르는 중` : `${esc(N[1 - g.turn])} 님이 판단하는 중`;
-    else if (calling) {
-      say = `받은 카드는 보지 못해요. ${esc(N[op])} 님 말이 <em>진짜</em>일까요?`;
-      controls = `<div class="cr-act"><button class="duo-btn true center" data-a="call" data-v="true"><b>진짜다!</b><span>정말 ${ANI[g.offer.claim]}일 것 같아요</span></button>
-        <button class="duo-btn false center" data-a="call" data-v="false"><b>거짓말!</b><span>${ga(g.offer.claim)} 아닐 거예요</span></button></div>`;
+    else if (spect) say = g.phase === "give" ? `${esc(N[g.turn])} 님이 건넬 카드를 고르는 중` : `${esc(N[o.to])} 님이 판단하는 중`;
+    else if (calling && ui.peek) {
+      say = `<em>${ANI[o.card.a]}</em>였어요. ${n > 2 ? "누구에게 넘길지, " : ""}뭐라고 말할지 고르세요.`;
+      controls = `${pickTo}${claims}${sendBtn("pass")}`;
+    } else if (calling) {
+      say = `받은 카드는 보지 못해요. ${esc(N[o.from])} 님 말이 <em>진짜</em>일까요?`;
+      controls = `<div class="cr-act"><button class="duo-btn true center" data-a="call" data-v="true"><b>진짜다!</b><span>정말 ${ANI[o.claim]}일 것 같아요</span></button>
+        <button class="duo-btn false center" data-a="call" data-v="false"><b>거짓말!</b><span>${ga(o.claim)} 아닐 거예요</span></button></div>
+        ${canPass ? `<div class="cr-act"><button class="duo-btn center" data-a="peek"><b>몰래 보고 넘기기</b><span>아직 안 본 사람: ${unseen(g).map(s => esc(N[s])).join(", ")}</span></button></div>` : ""}`;
     } else if (giving) {
       const sel = ui.sel != null ? g.hands[me].find(c => c.a === ui.sel) : null;
       if (ui.sel != null && !sel) ui.sel = null;
-      say = ui.sel == null ? `${esc(N[op])} 님에게 건넬 카드를 고르세요` : `<em>${ANI[ui.sel]}</em> 카드를 건네요. 뭐라고 말할까요? (거짓말해도 돼요)`;
-      if (ui.sel != null) {
-        controls = `<div class="cr-claims" role="group" aria-label="뭐라고 말할까">${ANI.map((nm, a) => `<button data-a="claim" data-v="${a}" aria-pressed="${ui.claim === a}">${ART[a]}<span>${nm}</span>${a !== ui.sel ? `<span class="lie">거짓말</span>` : `<span class="lie" style="color:var(--ok)">진실</span>`}</button>`).join("")}</div>
-          ${ui.claim != null ? `<div class="cr-act"><button class="duo-btn primary center" data-a="give"><b>"이건 ${ya(ui.claim)}" 하고 건네기</b><span>${ui.claim === ui.sel ? "진실을 말해요" : `사실은 ${ANI[ui.sel]}`}</span></button></div>` : ""}`;
-      }
-    } else say = g.phase === "give" ? `${esc(N[op])} 님이 건넬 카드를 고르는 중…` : `${esc(N[op])} 님이 판단하는 중…`;
+      say = ui.sel == null ? `${n > 2 ? "다른 사람" : esc(N[ops[0]]) + " 님"}에게 건넬 카드를 고르세요` : `<em>${ANI[ui.sel]}</em> 카드를 건네요. ${n > 2 ? "누구에게, " : ""}뭐라고 말할까요? (거짓말해도 돼요)`;
+      if (ui.sel != null) controls = `${pickTo}${claims}${sendBtn("give")}`;
+    } else say = g.phase === "give" ? `${esc(N[g.turn])} 님이 건넬 카드를 고르는 중…` : `${esc(N[o.to])} 님이 판단하는 중…`;
 
     // 손패: 같은 동물끼리 묶어서
     const counts = Array(8).fill(0); g.hands[me].forEach(c => counts[c.a]++);
-    const hand = spect ? "" : `<div class="cr-hand">${counts.map((n, a) => n ? `<button data-a="pick" data-v="${a}" class="${ui.sel === a ? "sel" : ""}" ${giving ? "" : "disabled"} aria-label="${ANI[a]} ${n}장">${cardHTML(a)}<span class="x">${n}</span></button>` : "").join("")}</div>`;
+    const hand = spect ? "" : `<div class="cr-hand">${counts.map((k, a) => k ? `<button data-a="pick" data-v="${a}" class="${ui.sel === a ? "sel" : ""}" ${giving ? "" : "disabled"} aria-label="${ANI[a]} ${k}장">${cardHTML(a)}<span class="x">${k}</span></button>` : "").join("")}</div>`;
 
-    return `${who(op, esc(N[op]))}${row(op)}
+    return `${ops.map(s => who(s, esc(N[s])) + row(s)).join("")}
       ${table}
       <p class="cr-say">${say}</p>${controls}
       ${row(me)}${who(me, spect ? esc(N[me]) : "나 (" + esc(N[me]) + ")")}
@@ -249,21 +285,26 @@ const game = {
     const a = el.dataset.a, ui = ctx.ui, g = ctx.g;
     if (a === "pick") { const v = +el.dataset.v; ui.sel = ui.sel === v ? null : v; ui.claim = null; ctx.rerender(); }
     else if (a === "claim") { ui.claim = +el.dataset.v; ctx.rerender(); }
+    else if (a === "to") { ui.to = +el.dataset.v; ctx.rerender(); }
+    else if (a === "peek") { ui.peek = true; ui.claim = null; ui.to = null; ctx.rerender(); }
     else if (a === "give") {
       const card = g.hands[ctx.me].find(c => c.a === ui.sel);
-      if (card && ui.claim != null && ctx.act({ type: "give", id: card.id, claim: ui.claim })) { ui.sel = null; ui.claim = null; }
+      if (card && ui.claim != null && ui.to != null && ctx.act({ type: "give", id: card.id, claim: ui.claim, to: ui.to })) { ui.sel = null; ui.claim = null; ui.to = null; }
+    } else if (a === "pass") {
+      if (ui.claim != null && ui.to != null && ctx.act({ type: "pass", claim: ui.claim, to: ui.to })) { ui.peek = false; ui.claim = null; ui.to = null; }
     } else if (a === "call") ctx.act({ type: "call", say: el.dataset.v });
   },
   rules: `
-  <p>뻔뻔하게 거짓말하고, 상대 표정을 읽는 블러핑 게임이에요. 이기는 게 아니라 <b>지지 않는</b> 게 목표예요.</p>
+  <p>뻔뻔하게 거짓말하고, 상대 표정을 읽는 블러핑 게임이에요. 2~4명이 할 수 있어요. 이기는 게 아니라 <b>지지 않는</b> 게 목표예요.</p>
   <h3>카드</h3>
-  <p>여덟 가지 벌레가 8장씩, 모두 64장. 둘이 32장씩 나눠 들어요.</p>
+  <p>여덟 가지 벌레가 8장씩, 모두 64장. 모두 똑같이 나눠 들어요 (2명 32장, 3명 21장, 4명 16장).</p>
   <div class="rule-anis">${ANI.map((_, a) => cardHTML(a)).join("")}</div>
   <h3>내 차례</h3>
-  <ol><li>손에서 카드 한 장을 골라 <b>뒤집은 채로</b> 상대에게 건네요.</li>
+  <ol><li>손에서 카드 한 장을 골라 <b>뒤집은 채로</b> 다른 사람 한 명에게 건네요.</li>
   <li>건네면서 <b>"이건 ○○야"</b>라고 말해요. 사실이어도 되고 거짓말이어도 돼요.</li></ol>
   <h3>받은 사람</h3>
   <p>카드를 보지 않고 <b>"진짜다"</b> 또는 <b>"거짓말이다"</b> 중 하나를 말해요. 그리고 카드를 공개해요.</p>
+  <p>3명 이상이면 판단하는 대신 <b>몰래 보고 넘길</b> 수도 있어요. 카드를 혼자 확인한 뒤, 아직 그 카드를 못 본 사람에게 "이건 ○○야"라고 다시 말하며 건네요(말은 바꿔도 돼요). 모두가 본 카드는 마지막 사람이 꼭 판단해야 해요.</p>
   <ul><li><b>맞혔으면</b> 건넨 사람이 그 카드를 자기 앞에 앞면으로 놓아요.</li>
   <li><b>틀렸으면</b> 받은 사람이 그 카드를 자기 앞에 놓아요.</li></ul>
   <p>카드를 가져간 사람이 다음에 카드를 건네요.</p>
@@ -271,7 +312,7 @@ const game = {
   <ul><li>내 앞에 <b>같은 벌레가 4장</b> 모이면 져요.</li>
   <li>카드를 건넬 차례인데 손에 카드가 없으면 져요.</li></ul>
   <h3>2인 규칙</h3>
-  <p>3명 이상일 때는 카드를 몰래 보고 다른 사람에게 넘길 수 있지만, 둘이서는 넘길 사람이 없어서 받으면 바로 판단해야 해요.</p>
+  <p>둘이서는 넘길 사람이 없어서, 받으면 바로 판단해야 해요.</p>
   <h3>이 화면 보는 법</h3>
   <ul><li>앞에 놓인 벌레는 점으로 몇 장인지 보여요. 3장이 된 벌레는 빨갛게 경고해요.</li>
   <li>내 손패는 같은 벌레끼리 묶여 있고, 오른쪽 위 숫자가 장수예요.</li>

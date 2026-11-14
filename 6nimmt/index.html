@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&family=Lilita+One&display=swap">
-<link rel="stylesheet" href="../shared/duo.css?v=93e81db">
+<link rel="stylesheet" href="../shared/duo.css?v=6962005">
 <style>
 /* Layout: a marigold barn table — four rows of cards across the middle (the sixth slot glows red), your ten-card hand below. */
 :root {
@@ -99,7 +99,7 @@ button.nm-row:hover { background: rgba(210, 58, 58, .16); }
 <body>
 <div class="duo" id="app"></div>
 <div id="layer"></div>
-<script src="../shared/duo.js?v=93e81db"></script>
+<script src="../shared/duo.js?v=6962005"></script>
 <script>
 (() => {
 "use strict";
@@ -120,11 +120,12 @@ const sumBulls = cards => cards.reduce((a, n) => a + bulls(n), 0);
 /* ───── rules engine ───── */
 function deal(g) {
   g.round += 1;
-  const top = g.mode === "pro" ? 24 : 104;
+  const n = g.totals.length;
+  const top = g.mode === "pro" ? 4 + 10 * n : 104;           // 전략 모드: 줄 4장 + 10장씩, 딱 쓰는 만큼만
   const deck = shuffle(Array.from({ length: top }, (_, i) => i + 1));
   g.rows = [0, 1, 2, 3].map(() => [deck.pop()]);
-  g.hands = [deck.splice(0, 10).sort((a, b) => a - b), deck.splice(0, 10).sort((a, b) => a - b)];
-  g.picks = [null, null]; g.taken = [[], []]; g.queue = []; g.chooser = null;
+  g.hands = g.totals.map(() => deck.splice(0, 10).sort((a, b) => a - b));
+  g.picks = g.totals.map(() => null); g.taken = g.totals.map(() => []); g.queue = []; g.chooser = null;
   g.phase = "pick"; g.reveal = null;
   g.log.push(`${g.round}라운드 시작`);
   return g;
@@ -148,16 +149,16 @@ function process(g, N) {
       g.rows[i] = [q.card];
     } else row.push(q.card);
   }
-  if (!g.hands[0].length && !g.hands[1].length) endRound(g, N);
+  if (g.hands.every(h => !h.length)) endRound(g, N);
   else g.phase = "pick";
 }
 function endRound(g, N) {
-  const pts = [sumBulls(g.taken[0]), sumBulls(g.taken[1])];
-  g.totals = [g.totals[0] + pts[0], g.totals[1] + pts[1]];
+  const pts = g.taken.map(sumBulls);
+  g.totals = g.totals.map((t, s) => t + pts[s]);
   g.history.push({ round: g.round, pts });
-  g.log.push(`${g.round}라운드 끝 — ${N[0]} 소 ${pts[0]}마리, ${N[1]} 소 ${pts[1]}마리`);
+  g.log.push(`${g.round}라운드 끝 — ${pts.map((p, s) => `${N[s]} 소 ${p}마리`).join(", ")}`);
   g.phase = "roundEnd";
-  if (g.totals[0] >= g.target || g.totals[1] >= g.target) g.over = true;
+  if (g.totals.some(t => t >= g.target)) g.over = true;
 }
 
 const game = {
@@ -167,10 +168,11 @@ const game = {
   tagline: "숫자 카드를 동시에 내고 줄에 이어 붙여요. 여섯 번째 카드를 놓는 사람이 소 떼를 떠안아요.",
   options: [
     { id: "target", label: "게임이 끝나는 점수", def: 66, choices: [{ v: 66, label: "소 66마리 (정식)" }, { v: 33, label: "소 33마리 (짧게)" }] },
-    { id: "mode", label: "카드", def: "full", choices: [{ v: "full", label: "1~104 전부 (기본)" }, { v: "pro", label: "1~24만 (전략 모드)" }] },
+    { id: "mode", label: "카드", def: "full", choices: [{ v: "full", label: "1~104 전부 (기본)" }, { v: "pro", label: "쓰는 카드만 (전략 모드)" }] },
   ],
+  players: [2, 3, 4],
   setup(players, opts) {
-    return deal({ target: +opts.target || 66, mode: opts.mode || "full", round: 0, totals: [0, 0], history: [], log: [], over: false });
+    return deal({ target: +opts.target || 66, mode: opts.mode || "full", round: 0, totals: players.map(() => 0), history: [], log: [], over: false });
   },
   apply(g, seat, a, env) {
     const N = env.names;
@@ -180,11 +182,11 @@ const game = {
       if (i < 0) return null;
       g.hands[seat].splice(i, 1);
       g.picks[seat] = a.card;
-      if (g.picks[0] != null && g.picks[1] != null) {
+      if (g.picks.every(c => c != null)) {
         g.reveal = { picks: g.picks.slice(), took: [] };
-        g.queue = [0, 1].map(s => ({ seat: s, card: g.picks[s] })).sort((x, y) => x.card - y.card);
-        g.log.push(`공개: ${N[0]} ${g.picks[0]} · ${N[1]} ${g.picks[1]}`);
-        g.picks = [null, null];
+        g.queue = g.picks.map((card, s) => ({ seat: s, card })).sort((x, y) => x.card - y.card);
+        g.log.push(`공개: ${g.picks.map((c, s) => `${N[s]} ${c}`).join(" · ")}`);
+        g.picks = g.picks.map(() => null);
         process(g, N);
       }
       return g;
@@ -215,7 +217,8 @@ const game = {
   },
   render(ctx) {
     const g = ctx.g, N = ctx.names;
-    const me = ctx.me < 0 ? 0 : ctx.me, op = 1 - me, spect = ctx.me < 0;
+    const me = ctx.me < 0 ? 0 : ctx.me, spect = ctx.me < 0;
+    const seats = g.totals.map((_, s) => s), ops = seats.filter(s => s !== me);
     const fresh = new Set(g.reveal ? g.reveal.picks : []);
     const sel = ctx.ui.sel;
     const canPick = !spect && g.phase === "pick" && g.picks[me] == null;
@@ -225,8 +228,7 @@ const game = {
 
     const roundBulls = s => sumBulls(g.taken[s]);
     const strip = `<div class="nm-strip"><span>${g.round}라운드 · ${g.target}마리면 끝</span>
-      <span class="bull">${HEAD} ${esc(N[me])} <b>${g.totals[me] + roundBulls(me)}</b></span>
-      <span class="bull">${HEAD} ${esc(N[op])} <b>${g.totals[op] + roundBulls(op)}</b></span></div>`;
+      ${[me, ...ops].map(s => `<span class="bull">${HEAD} ${esc(N[s])} <b>${g.totals[s] + roundBulls(s)}</b></span>`).join("")}</div>`;
 
     const rows = g.rows.map((r, i) => {
       const slots = [0, 1, 2, 3, 4, 5].map(k => r[k] != null ? cardHTML(r[k], fresh.has(r[k]) ? "new" : "") : `<span class="slot ${k === 5 ? "six" : ""}">${k === 5 ? "6" : ""}</span>`).join("");
@@ -237,42 +239,42 @@ const game = {
 
     let reveal = "";
     if (g.reveal) {
-      reveal = `<div class="nm-reveal"><span>지난 공개</span>${[0, 1].map(s => `<span class="who">${esc(N[s])} <span class="pc">${cardHTML(g.reveal.picks[s])}</span></span>`).join("")}
+      reveal = `<div class="nm-reveal"><span>지난 공개</span>${seats.map(s => `<span class="who">${esc(N[s])} <span class="pc">${cardHTML(g.reveal.picks[s])}</span></span>`).join("")}
         ${g.reveal.took.map(t => `<span class="nm-took">${esc(N[t.seat])} +소 ${t.bulls}</span>`).join("")}</div>`;
     }
 
     let say = "";
     if (g.phase === "pick") {
-      if (spect) say = "두 사람이 카드를 고르는 중";
-      else if (g.picks[me] != null) say = `<em>${jn(g.picks[me], "을", "를")}</em> 냈어요. ${esc(N[op])} 님을 기다리는 중…`;
-      else if (ctx.ui.sel != null) say = target >= 0 ? `<em>${ctx.ui.sel}</em> → ${target + 1}번째 줄로 갈 거예요${g.rows[target].length >= 5 ? " (6번째라 그 줄을 가져와요!)" : ""}. 상대 카드에 따라 달라질 수 있어요.` : `<em>${jn(ctx.ui.sel, "은", "는")}</em> 모든 줄보다 작아요. 내면 줄 하나를 골라 가져와야 해요.`;
-      else say = "낼 카드 한 장을 고르세요. 둘 다 고르면 동시에 공개돼요.";
+      if (spect) say = "다른 사람들이 카드를 고르는 중";
+      else if (g.picks[me] != null) say = `<em>${jn(g.picks[me], "을", "를")}</em> 냈어요. ${ops.filter(s => g.picks[s] == null).map(s => esc(N[s])).join(", ")} 님을 기다리는 중…`;
+      else if (ctx.ui.sel != null) say = target >= 0 ? `<em>${ctx.ui.sel}</em> → ${target + 1}번째 줄로 갈 거예요${g.rows[target].length >= 5 ? " (6번째라 그 줄을 가져와요!)" : ""}. 다른 사람 카드에 따라 달라질 수 있어요.` : `<em>${jn(ctx.ui.sel, "은", "는")}</em> 모든 줄보다 작아요. 내면 줄 하나를 골라 가져와야 해요.`;
+      else say = "낼 카드 한 장을 고르세요. 모두 고르면 동시에 공개돼요.";
     } else if (g.phase === "chooseRow") {
       say = choosing ? `내 카드 <em>${jn(g.queue[0].card, "이", "가")}</em> 어느 줄보다 작아요. <em>가져갈 줄</em>을 눌러 고르세요.` : `${esc(N[g.chooser])} 님이 가져갈 줄을 고르는 중…`;
     }
 
-    const oppStatus = g.phase === "pick" ? (g.picks[op] != null ? `<span class="badge">골랐어요</span>` : `<span class="badge wait">고르는 중</span>`) : "";
+    const oppStatus = op => g.phase === "pick" ? (g.picks[op] != null ? `<span class="badge">골랐어요</span>` : `<span class="badge wait">고르는 중</span>`) : "";
     const myStatus = g.phase === "pick" && !spect ? (g.picks[me] != null ? `<span class="badge">골랐어요</span>` : `<span class="badge wait">내 차례</span>`) : "";
 
     const hand = spect ? "" : `<div class="nm-hand">${g.hands[me].map(n => `<button data-a="card" data-n="${n}" class="${ctx.ui.sel === n ? "sel" : ""}" ${canPick ? "" : "disabled"}>${cardHTML(n)}</button>`).join("")}
       ${g.picks[me] != null ? `<div>${`<div class="nm-back">${HEAD}</div>`}</div>` : ""}</div>`;
-    const pickBtn = canPick && ctx.ui.sel != null ? `<div class="nm-pick"><button class="duo-btn primary center" data-a="pick"><b>${ctx.ui.sel} 내기</b><span>상대도 고르면 동시에 공개돼요</span></button></div>` : "";
+    const pickBtn = canPick && ctx.ui.sel != null ? `<div class="nm-pick"><button class="duo-btn primary center" data-a="pick"><b>${ctx.ui.sel} 내기</b><span>모두 고르면 동시에 공개돼요</span></button></div>` : "";
 
     let roundPanel = "";
     if (g.phase === "roundEnd") {
       const h = g.history[g.history.length - 1];
-      const [a, b] = g.totals;
+      const low = Math.min(...g.totals), win = seats.filter(s => g.totals[s] === low);
       roundPanel = `<div class="duo-panel"><h2>${h.round}라운드 결과</h2>
-        <table class="duo-table"><thead><tr><th></th><th>${esc(N[0])}</th><th>${esc(N[1])}</th></tr></thead><tbody>
-        <tr><td>이번 라운드 소</td><td class="num">${h.pts[0]}</td><td class="num">${h.pts[1]}</td></tr>
-        <tr><td><b>누적</b></td><td class="num"><b>${a}</b></td><td class="num"><b>${b}</b></td></tr></tbody></table>
-        ${g.over ? `<p style="margin:0;text-align:center;font-family:var(--f-display);font-size:24px;color:var(--accent)">${a === b ? "무승부!" : `${esc(N[a < b ? 0 : 1])} 님 승리!`} <span style="font-size:15px;color:var(--muted)">소가 적은 사람이 이겨요</span></p>
+        <table class="duo-table"><thead><tr><th></th>${seats.map(s => `<th>${esc(N[s])}</th>`).join("")}</tr></thead><tbody>
+        <tr><td>이번 라운드 소</td>${seats.map(s => `<td class="num">${h.pts[s]}</td>`).join("")}</tr>
+        <tr><td><b>누적</b></td>${seats.map(s => `<td class="num"><b>${g.totals[s]}</b></td>`).join("")}</tr></tbody></table>
+        ${g.over ? `<p style="margin:0;text-align:center;font-family:var(--f-display);font-size:24px;color:var(--accent)">${win.length > 1 ? `무승부! (${win.map(s => esc(N[s])).join(", ")})` : `${esc(N[win[0]])} 님 승리!`} <span style="font-size:15px;color:var(--muted)">소가 적은 사람이 이겨요</span></p>
           ${spect ? "" : `<div class="duo-row"><button class="duo-btn primary" data-duo="again"><b>한 판 더</b><span>점수를 0부터</span></button><button class="duo-btn" data-duo="lobby"><b>처음 화면</b><span>설정 바꾸기</span></button></div>`}`
           : (spect ? "" : `<div class="duo-row"><button class="duo-btn primary" data-a="next"><b>다음 라운드</b><span>카드를 새로 10장씩 받아요</span></button></div>`)}</div>`;
     }
 
     return `${strip}
-      <div class="nm-who"><b>${esc(N[op])}</b><span class="nm-opp-hand">${g.hands[op].map(() => "<i></i>").join("")}</span><span>· 가져온 소 ${roundBulls(op)}</span>${oppStatus}</div>
+      ${ops.map(op => `<div class="nm-who"><b>${esc(N[op])}</b><span class="nm-opp-hand">${g.hands[op].map(() => "<i></i>").join("")}</span><span>· 가져온 소 ${roundBulls(op)}</span>${oppStatus(op)}</div>`).join("")}
       <div class="nm-rows">${rows}</div>
       ${reveal}
       ${roundPanel}
@@ -297,7 +299,7 @@ const game = {
   <p>각자 10장을 받고, 가운데에 카드 4장을 한 장씩 놓아 4개의 줄을 만들어요.</p>
   <h3>한 턴</h3>
   <ol>
-    <li>둘이 <b>동시에</b> 손에서 카드 한 장을 몰래 골라요.</li>
+    <li>모두(2~4명) <b>동시에</b> 손에서 카드 한 장을 몰래 골라요.</li>
     <li>함께 공개하고, <b>작은 숫자부터</b> 줄에 붙여요.</li>
     <li>카드는 <b>끝 카드가 내 카드보다 작은 줄 중, 끝 숫자가 가장 가까운 줄</b> 뒤에 붙어요. 내가 고를 수 없어요.</li>
     <li>그 줄에 이미 5장이 있다면, 내 카드가 <b>6번째</b>가 되면서 앞의 5장을 모두 가져와요(벌점). 내 카드는 그 줄의 새 첫 카드가 돼요.</li>
@@ -305,8 +307,8 @@ const game = {
   </ol>
   <h3>라운드와 게임 끝</h3>
   <p>10장을 다 내면 라운드가 끝나고, 가져온 카드의 소 머리를 세어 더해요. 누군가 <b>66마리</b>에 닿으면 게임이 끝나고, 소가 <b>적은</b> 사람이 이겨요.</p>
-  <h3>2인 전략 모드</h3>
-  <p>1~24 카드만 쓰면(4장 + 10장씩) 모든 카드가 보이는 셈이라, 상대 손패를 계산하는 머리싸움이 돼요.</p>
+  <h3>전략 모드</h3>
+  <p>딱 쓰는 만큼의 카드만 써요: 2명이면 1~24, 3명이면 1~34, 4명이면 1~44 (줄 4장 + 10장씩). 모든 카드가 보이는 셈이라, 다른 사람 손패를 계산하는 머리싸움이 돼요.</p>
   <h3>이 화면 보는 법</h3>
   <ul><li>카드를 고르면 그 카드가 들어갈 줄이 보라색으로 표시돼요. 상대 카드가 먼저 들어가면 바뀔 수 있어요.</li>
   <li>빨간 빗금 칸이 6번째 자리예요. 5장 찬 줄은 깜빡여요.</li></ul>`,

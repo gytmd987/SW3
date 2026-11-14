@@ -142,7 +142,7 @@ function endPolice(g) {
 
 function apply(g, seat, a, N) {
   if (g.phase === "over") return null;
-  const isJack = seat === g.jack, jn = N[g.jack], pnm = N[1 - g.jack];
+  const isJack = seat === g.jack, jn = N[g.jack], pnm = N.filter((_, i) => i !== g.jack).join(", ");   // 3~4명이면 수사관은 팀
   if (g.phase === "setup") {
     if (a.type === "targets" && isJack && !g.ready.jack) {
       const t = a.locs;

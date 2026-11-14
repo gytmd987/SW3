@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&family=IBM+Plex+Mono:wght@500;700&display=swap">
-<link rel="stylesheet" href="../shared/duo.css?v=93e81db">
+<link rel="stylesheet" href="../shared/duo.css?v=6962005">
 <style>
 /* Layout: a steel machine console — the punch-card code composer at the top, the verifier cards in a grid below it, notes and the test log underneath. */
 :root {
@@ -45,6 +45,7 @@ body {
 .tm-status { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); font-size: 13px; color: var(--muted); }
 .tm-status b { color: var(--fg); font-family: var(--f-mono); font-size: 15px; }
 .tm-status .them { margin-left: auto; }
+.tm-status .them + .them { margin-left: 0; }
 .tm-status .tag { padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); font-size: 12px; }
 .tm-status .tag.done { border-color: var(--ok); color: var(--ok); }
 .tm-status .tag.out { border-color: var(--danger); color: var(--danger); }
@@ -106,8 +107,8 @@ body {
 <body>
 <div class="duo" id="app"></div>
 <div id="layer"></div>
-<script src="../shared/duo.js?v=93e81db"></script>
-<script src="engine.js?v=93e81db"></script>
+<script src="../shared/duo.js?v=6962005"></script>
+<script src="engine.js?v=6962005"></script>
 <script>
 (() => {
 "use strict";
@@ -126,6 +127,7 @@ const MARK = `<div class="mark-t"><svg viewBox="0 0 150 70" aria-hidden="true"><
 const game = {
   id: "turing",
   solo: true,
+  players: [2, 3, 4],
   title: "튜링 머신",
   mark: MARK,
   tagline: "숨겨진 세 자리 코드를 검증기에 물어보며 논리로 좁혀 가요. 질문을 적게 하고 먼저 맞히는 사람이 이겨요.",
@@ -134,7 +136,7 @@ const game = {
     { id: "n", label: "검증기 수", def: 5, choices: [{ v: 4, label: "4개" }, { v: 5, label: "5개" }, { v: 6, label: "6개" }] },
     { id: "level", label: "카드", def: "hard", choices: [{ v: "normal", label: "보통" }, { v: "hard", label: "어려움 (조건 많은 카드)" }] },
   ],
-  setup(players, opts, env) { return E.setup(+opts.n || 5, rnd, { mode: opts.mode || "classic", hard: opts.level !== "normal", solo: !!(env && env.solo) }); },
+  setup(players, opts, env) { return E.setup(+opts.n || 5, rnd, { mode: opts.mode || "classic", hard: opts.level !== "normal", solo: !!(env && env.solo), players: players.length }); },
   apply(g, seat, a, env) { return E.apply(g, seat, a, env.names); },
   result(g, ctx) {
     if (g.phase !== "over") return null;
@@ -145,15 +147,16 @@ const game = {
       return { title: "정답!", html: `<p style="text-align:center;margin:0">정답은 <b style="font-family:var(--f-mono);font-size:20px">${codeHTML(g.answer)}</b></p>
         <table class="duo-table"><tbody><tr><td>라운드</td><td class="num">${g.round}</td></tr><tr><td>질문</td><td class="num">${E.used(P)}번</td></tr><tr><td>틀린 도전</td><td class="num">${miss}번</td></tr></tbody></table>${why}` };
     }
-    const title = g.winner === "tie" ? "무승부!" : g.winner === "none" ? "둘 다 틀렸어요" : `${esc(N[g.winner])} 님 승리!`;
+    const title = g.winner === "tie" ? (g.tied ? `무승부! (${g.tied.map(s => esc(N[s])).join(", ")})` : "무승부!") : g.winner === "none" ? (g.p.length > 2 ? "모두 틀렸어요" : "둘 다 틀렸어요") : `${esc(N[g.winner])} 님 승리!`;
     return { title, html: `<p style="text-align:center;margin:0">정답은 <b style="font-family:var(--f-mono);font-size:20px">${codeHTML(g.answer)}</b></p>
-      <table class="duo-table"><tbody>${[0, 1].map(s => `<tr><td>${esc(N[s])}</td><td class="num">질문 ${E.used(g.p[s])}번</td><td>${g.p[s].out ? "탈락" : g.p[s].guess && E.sameCode(g.p[s].guess, g.answer) ? "정답" : "—"}</td></tr>`).join("")}</tbody></table>
+      <table class="duo-table"><tbody>${g.p.map((_, s) => `<tr><td>${esc(N[s])}</td><td class="num">질문 ${E.used(g.p[s])}번</td><td>${g.p[s].out ? "탈락" : g.p[s].guess && E.sameCode(g.p[s].guess, g.answer) ? "정답" : "—"}</td></tr>`).join("")}</tbody></table>
       ${why}` };
   },
   render(ctx) {
     const g = ctx.g, N = ctx.names, ui = ctx.ui;
-    const me = ctx.me < 0 ? 0 : ctx.me, op = 1 - me, spect = ctx.me < 0;
-    const P = g.p[me], O = g.p[op] || null;
+    const me = ctx.me < 0 ? 0 : ctx.me, spect = ctx.me < 0;
+    const P = g.p[me], ops = g.p.map((_, s) => s).filter(s => s !== me);
+    const waitFor = ops.filter(s => !g.p[s].out && !g.p[s].done).map(s => esc(N[s])).join(", ") || "다른 사람";
     const over = g.phase === "over";
     const rt = E.roundTests(P, g.round);
     const locked = rt.length > 0;
@@ -169,7 +172,7 @@ const game = {
 
     const st = pl => pl.out ? `<span class="tag out">탈락</span>` : pl.done ? `<span class="tag done">${g.phase === "play" ? "라운드 끝냄" : ""}</span>` : `<span class="tag">진행 중</span>`;
     const status = `<div class="tm-status"><span>라운드 <b>${g.round}</b></span><span>내 질문 <b>${E.used(P)}</b></span>
-      ${O ? `<span class="them">${esc(N[op])} 질문 <b>${E.used(O)}</b> ${st(O)}</span>` : `<span class="them">혼자 연습${P.miss ? ` · 틀린 도전 <b>${P.miss}</b>` : ""}</span>`}</div>`;
+      ${ops.length ? ops.map(op => `<span class="them">${esc(N[op])} 질문 <b>${E.used(g.p[op])}</b> ${st(g.p[op])}</span>`).join("") : `<span class="them">혼자 연습${P.miss ? ` · 틀린 도전 <b>${P.miss}</b>` : ""}</span>`}</div>`;
 
     const composer = spect ? "" : `<section class="tm-sec" aria-label="제안 코드"><h2>제안 코드<span class="sp"></span>${locked ? "이번 라운드 고정" : ""}</h2>
       <div class="tm-code">${["B", "Y", "P"].map((c, i) => `<div class="tm-digit ${c}"><div class="big">${ui.code[i] || "·"}</div>
@@ -210,10 +213,10 @@ const game = {
       ${rounds.map(r => { const ts = P.tests.filter(t => t.round === r); return `<tr><td>${r}</td><td>${ts[0].code.join("")}</td>${g.slots.map((_, i) => { const t = ts.find(x => x.card === i); return t ? `<td class="${t.ok ? "ok" : "no"}">${t.ok ? "✓" : "✗"}</td>` : "<td>·</td>"; }).join("")}</tr>`; }).join("")}</tbody></table></section>`;
 
     let say = "", actions = "";
-    if (spect) say = "둘이 푸는 중이에요";
+    if (spect) say = "다른 사람들이 푸는 중이에요";
     else if (over) say = "";
-    else if (P.out) say = `틀려서 탈락했어요. ${esc(N[op])} 님이 끝날 때까지 기다려요.`;
-    else if (P.done) say = `${P.guess ? `정답 ${P.guess.join("")}을 냈어요.` : "이번 라운드를 끝냈어요."} ${esc(N[op])} 님을 기다리는 중…`;
+    else if (P.out) say = `틀려서 탈락했어요. 다른 사람들이 끝날 때까지 기다려요.`;
+    else if (P.done) say = `${P.guess ? `정답 ${P.guess.join("")}을 냈어요.` : "이번 라운드를 끝냈어요."} ${waitFor} 님을 기다리는 중…`;
     else {
       say = rt.length ? `이번 라운드 질문 ${rt.length}/3. 다 물어봤으면 라운드를 끝내거나 정답에 도전하세요.` : "코드를 고르고 검증기에 물어보세요. 언제든 라운드를 끝낼 수 있어요.";
       actions = `<div class="tm-actions"><button class="duo-btn" data-a="end"><b>라운드 끝내기</b><span>정답은 아직 몰라요</span></button>
@@ -253,11 +256,11 @@ const game = {
   <p>A, B, C… 검증기마다 카드에 조건이 여러 개 적혀 있어요. 검증기는 그중 <b>딱 하나</b>만 몰래 확인해요. 어떤 조건인지는 알려 주지 않아요.</p>
   <p class="sub">예: "파랑과 3" 카드라면 검증기는 ${SHAPE.B}&lt;3, ${SHAPE.B}=3, ${SHAPE.B}&gt;3 중 하나를 확인해요. 정답 코드는 모든 검증기의 조건을 만족해요.</p>
   <h3>한 라운드</h3>
-  <ol><li>둘이 동시에, 각자 <b>제안 코드</b> 하나를 정해요.</li>
+  <ol><li>모두 동시에, 각자 <b>제안 코드</b> 하나를 정해요. (2~4명)</li>
   <li>그 코드로 검증기에 <b>최대 3번</b> 물어봐요. 검증기는 그 코드가 자기 조건에 맞으면 ✓, 아니면 ✗를 보여 줘요. 내 결과는 나만 봐요.</li>
   <li>라운드를 끝내요. 이때 답을 안다면 <b>정답에 도전</b>할 수 있어요.</li></ol>
   <h3>승패</h3>
-  <ul><li>정답을 맞힌 사람이 이겨요. 둘 다 같은 라운드에 맞히면 <b>질문을 적게 한 사람</b>이 이기고, 질문 수도 같으면 무승부예요.</li>
+  <ul><li>정답을 맞힌 사람이 이겨요. 여럿이 같은 라운드에 맞히면 <b>질문을 가장 적게 한 사람</b>이 이기고, 질문 수도 같으면 무승부예요.</li>
   <li>틀린 답을 내면 탈락해요. 남은 사람은 계속 풀어요.</li></ul>
   <h3>추리 요령</h3>
   <ul><li>모든 검증기는 <b>꼭 필요</b>해요. 어떤 검증기 없이도 답이 하나로 정해진다면, 그 조건 조합은 틀린 거예요.</li>
@@ -278,7 +281,7 @@ function openGuess(ctx) {
   ctx.sheet(`<h2>정답 도전</h2><p class="sub">${ctx.g.solo ? "연습이라 틀려도 계속 풀 수 있어요. 틀린 횟수는 기록돼요." : "틀리면 탈락해요. 확신이 있을 때만!"}</p>
     <div class="tm-code">${["B", "Y", "P"].map((c, i) => `<div class="tm-digit ${c}"><div class="big">${ui.guess[i]}</div>
       <div class="row">${[1, 2, 3, 4, 5].map(v => `<button data-a="gdig" data-i="${i}" data-v="${v}" aria-pressed="${ui.guess[i] === v}">${v}</button>`).join("")}</div></div>`).join("")}</div>
-    <div class="tm-actions"><button class="duo-btn primary center" data-a="guess"><b>${ui.guess.join("")} — 이걸로 도전</b><span>${ctx.g.solo ? "바로 결과가 나와요" : "상대도 라운드를 끝내면 결과가 나와요"}</span></button></div>`, { label: "정답 도전", keep: true });
+    <div class="tm-actions"><button class="duo-btn primary center" data-a="guess"><b>${ui.guess.join("")} — 이걸로 도전</b><span>${ctx.g.solo ? "바로 결과가 나와요" : "모두 라운드를 끝내면 결과가 나와요"}</span></button></div>`, { label: "정답 도전", keep: true });
 }
 Duo(game);
 })();

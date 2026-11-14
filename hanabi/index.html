@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Yuji+Syuku&family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&display=swap">
-<link rel="stylesheet" href="../shared/duo.css?v=93e81db">
+<link rel="stylesheet" href="../shared/duo.css?v=6962005">
 <style>
 /* Layout: one-screen night-sky table — partner's hand on top, the five firework stacks in the middle, your hidden hand at the bottom. */
 :root {
@@ -81,6 +81,8 @@ a.iconbtn { text-decoration: none; }
 .side-head b { font-family: var(--f-head); font-size: 16px; color: var(--ink); }
 .side-head .turnpill { margin-left: auto; font-size: 12px; padding: 2px 10px; border-radius: 999px; background: var(--gold); color: var(--night); font-weight: 700; }
 .hand { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.side.compact .hand { width: 78%; gap: 5px; }
+.side.compact .side-head { font-size: 12px; }
 .slot { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
 
 .card {
@@ -251,7 +253,7 @@ input[type=text] { font: inherit; color: var(--ink); background: rgba(0,0,0,.25)
 <div class="duo" id="app"></div>
 <canvas id="fx" aria-hidden="true"></canvas>
 <div id="layer"></div>
-<script src="../shared/duo.js?v=93e81db"></script>
+<script src="../shared/duo.js?v=6962005"></script>
 <script>
 (() => {
 "use strict";
@@ -288,9 +290,10 @@ function makeDeck() {
 }
 function newGame(players, prevSeq) {
   const deck = makeDeck();
-  const hands = [[], []];
-  for (let i = 0; i < HAND; i++) for (let p = 0; p < 2; p++) hands[p].push(deck.pop());
-  const first = rnd(2);
+  const n = players.length, hand = n <= 3 ? HAND : 4;       // 4~5명이면 4장씩
+  const hands = players.map(() => []);
+  for (let i = 0; i < hand; i++) for (let p = 0; p < n; p++) hands[p].push(deck.pop());
+  const first = rnd(n);
   return {
     v: 1, status: "playing", players: clone(players), hands, deck,
     stacks: { r: 0, y: 0, g: 0, b: 0, w: 0 }, discard: [],
@@ -314,11 +317,11 @@ function endTurn(s) {
     s.finalTurns -= 1;
     if (s.finalTurns <= 0) { s.status = "over"; s.endReason = "deck"; }
   } else if (s.deck.length === 0) {
-    s.finalTurns = 2;
+    s.finalTurns = s.hands.length;
     s.log.push("덱이 바닥났어요. 이제 각자 마지막 한 번씩!");
   }
   if (s.status === "over") s.log.push(`게임 끝 — ${finalScore(s)}점`);
-  s.turn = 1 - s.turn;
+  s.turn = (s.turn + 1) % s.hands.length;
   s.seq += 1;
   if (s.log.length > 80) s.log = s.log.slice(-80);
   return s;
@@ -352,9 +355,8 @@ function actDiscard(s0, p, idx) {
   draw(s, p);
   return endTurn(s);
 }
-function actHint(s0, p, kind, val) {
-  if (s0.hints <= 0) return null;
-  const t = 1 - p;
+function actHint(s0, p, t, kind, val) {
+  if (s0.hints <= 0 || t === p || !s0.hands[t]) return null;
   const s = clone(s0);
   const ids = [];
   for (const c of s.hands[t]) {
@@ -426,19 +428,19 @@ function theyKnowHTML(c) {
 
 function rulesHTML() {
   const deck = [1, 1, 1, 2, 2, 3, 3, 4, 4, 5].map(n => `<span class="mini c-r">${n}</span>`).join("");
-  return `  <p>하나비(花火)는 일본어로 '불꽃놀이'예요. 둘이 한 팀이 되어 다섯 색의 불꽃을 1부터 5까지 순서대로 쏘아 올리는 협력 게임이에요. 이기고 지는 상대는 없고, 둘이 함께 몇 점을 만드느냐가 전부예요.</p>
+  return `  <p>하나비(花火)는 일본어로 '불꽃놀이'예요. 모두(2~4명)가 한 팀이 되어 다섯 색의 불꽃을 1부터 5까지 순서대로 쏘아 올리는 협력 게임이에요. 이기고 지는 상대는 없고, 함께 몇 점을 만드느냐가 전부예요.</p>
   <h3>가장 중요한 규칙</h3>
-  <ul><li><b>내 카드는 나만 못 봐요.</b> 상대 카드는 다 보여요.</li>
+  <ul><li><b>내 카드는 나만 못 봐요.</b> 다른 사람 카드는 다 보여요.</li>
   <li>카드 정보는 <b>힌트로만</b> 전해요. "그거 내지 마!" 같은 말이나 표정 신호는 반칙이에요.</li></ul>
   <h3>카드</h3>
   <p>빨강·노랑·초록·파랑·하양 다섯 색. 색마다 아래처럼 10장, 모두 50장이에요.</p>
   <div class="rulecards">${deck}</div>
   <p class="sub">1은 3장, 2·3·4는 2장씩, 5는 딱 1장. 그래서 5는 버리면 그 색은 영영 완성 못 해요.</p>
   <h3>준비</h3>
-  <p>각자 5장씩 받아요. 힌트 토큰 8개로 시작하고, 실패는 3번까지 버틸 수 있어요.</p>
+  <p>2~3명이면 5장씩, 4명이면 4장씩 받아요. 차례는 돌아가며 한 명씩이에요. 힌트 토큰 8개로 시작하고, 실패는 3번까지 버틸 수 있어요.</p>
   <h3>내 차례에는 셋 중 하나만</h3>
   <ol>
-    <li><b>힌트 주기</b> (힌트 토큰 1개 사용): 상대 카드에서 <b>색 하나</b> 또는 <b>숫자 하나</b>를 골라 해당하는 카드를 <b>전부</b> 알려줘요. 예: "이 두 장이 파랑이야." 해당 카드가 최소 1장은 있어야 해요.</li>
+    <li><b>힌트 주기</b> (힌트 토큰 1개 사용): 다른 사람 한 명을 골라 그 사람 카드에서 <b>색 하나</b> 또는 <b>숫자 하나</b>를 골라 해당하는 카드를 <b>전부</b> 알려줘요. 예: "이 두 장이 파랑이야." 해당 카드가 최소 1장은 있어야 해요.</li>
     <li><b>버리기</b> (힌트 토큰 1개 회복): 내 카드 한 장을 버리고 새로 한 장 뽑아요. 토큰이 8개 가득이면 버릴 수 없어요.</li>
     <li><b>쏘아 올리기</b>: 내 카드 한 장을 내요. 그 색 더미의 다음 숫자면 성공해서 불꽃이 올라가요. 아니면 불발 — 카드는 버려지고 실패가 1회 쌓여요. 어느 쪽이든 새로 한 장 뽑아요. 5를 성공시키면 힌트 토큰 1개를 보너스로 받아요.</li>
   </ol>
@@ -564,7 +566,7 @@ function tableHTML(s, ctx) {
   const me = ctx.me;
   const spectator = me < 0;
   const viewer = spectator ? 0 : me;
-  const partner = 1 - viewer;
+  const n = s.hands.length, others = Array.from({ length: n - 1 }, (_, k) => (viewer + 1 + k) % n);   // 내 다음 사람부터 차례 순서로
   const myTurn = !spectator && s.turn === me && s.status === "playing";
   const P = s.players;
   const hintIds = s.last && s.last.type === "hint" ? s.last.ids : [];
@@ -576,9 +578,9 @@ function tableHTML(s, ctx) {
     <span class="tok"><span class="lbl">점수</span><span class="num">${score(s)}</span><span class="lbl">/25</span></span>
     ${s.finalTurns !== null && s.status === "playing" ? `<span class="tok" style="color:var(--gold)">마지막 ${s.finalTurns}턴</span>` : ""}
   </div>`;
-  const partnerHand = s.hands[partner].map((c, i) => {
+  const otherHand = t => s.hands[t].map((c, i) => {
     const cls = [hintIds.includes(c.id) ? "hinted" : "", c.fresh ? "newcard" : ""].join(" ");
-    return `<div class="slot">${faceHTML(c, cls, "button", `data-a="pcard" data-i="${i}" ${myTurn ? "" : "disabled"}`)}${theyKnowHTML(c)}</div>`;
+    return `<div class="slot">${faceHTML(c, cls, "button", `data-a="pcard" data-t="${t}" data-i="${i}" ${myTurn ? "" : "disabled"}`)}${theyKnowHTML(c)}</div>`;
   }).join("");
   const myHand = s.hands[viewer].map((c, i) => {
     const cls = [hintIds.includes(c.id) ? "hinted" : "", c.fresh ? "newcard" : ""].join(" ");
@@ -600,13 +602,13 @@ function tableHTML(s, ctx) {
   let turnText;
   if (s.status !== "playing") turnText = "게임이 끝났어요.";
   else if (spectator) turnText = `${esc(P[s.turn].name)} 님 차례 (관전 중)`;
-  else if (myTurn) turnText = "내 차례 — 상대 카드를 눌러 힌트를 주거나, 내 카드를 눌러 내거나 버리세요.";
-  else turnText = `${esc(P[partner].name)} 님이 고민 중이에요…`;
+  else if (myTurn) turnText = `내 차례 — ${n > 2 ? "다른 사람" : "상대"} 카드를 눌러 힌트를 주거나, 내 카드를 눌러 내거나 버리세요.`;
+  else turnText = `${esc(P[s.turn].name)} 님이 고민 중이에요…`;
   return `${status}
-  <section class="side" aria-label="상대 손패">
-    <div class="side-head"><b>${esc(P[partner].name)}</b><span>${spectator ? "의 카드" : "의 카드 · 아래는 상대가 아는 정보"}</span>${s.turn === partner && s.status === "playing" ? `<span class="turnpill">차례</span>` : ""}</div>
-    <div class="hand">${partnerHand}</div>
-  </section>
+  ${others.map(t => `<section class="side ${n > 2 ? "compact" : ""}" aria-label="${esc(P[t].name)} 손패" data-hand="${t}">
+    <div class="side-head"><b>${esc(P[t].name)}</b><span>${spectator ? "의 카드" : "의 카드 · 아래는 그 사람이 아는 정보"}</span>${s.turn === t && s.status === "playing" ? `<span class="turnpill">차례</span>` : ""}</div>
+    <div class="hand">${otherHand(t)}</div>
+  </section>`).join("")}
   <section class="field" aria-label="불꽃 더미">
     <div class="stacks" id="stacks">${stacks}</div>
     <div class="lastline" aria-live="polite">${esc(lastText)}</div>
@@ -631,27 +633,27 @@ function mineSheet(s, me, idx) {
       <button class="duo-btn" data-a="discard" data-i="${idx}" ${full ? "disabled" : ""}><b>버리기</b><span>${full ? "힌트가 가득(8개)이라 버릴 수 없어요" : "힌트 토큰 1개를 되찾아요"}</span></button>
     </div>`;
 }
-function hintSheet(s, me, idx) {
-  const t = 1 - me, c = s.hands[t][idx], nm = s.players[t].name;
+function hintSheet(s, me, t, idx) {
+  const c = s.hands[t][idx], nm = s.players[t].name;
   const cCount = s.hands[t].filter(x => x.c === c.c).length;
   const nCount = s.hands[t].filter(x => x.n === c.n).length;
   const none = s.hints <= 0;
   return `<h2>${esc(nm)} 님에게 힌트 주기</h2>
     <p class="sub">${none ? "힌트 토큰이 없어요. 내 카드를 버려서 되찾을 수 있어요." : "고른 정보에 해당하는 카드가 모두 알려져요. 힌트 토큰 1개를 써요."}</p>
     <div class="duo-row">
-      <button class="duo-btn hint c-${c.c}" data-a="hint" data-k="c" data-v="${c.c}" data-prev="c" ${none ? "disabled" : ""}><b>"${CNAME[c.c]}"이라고 알려주기</b><span>${cCount}장이 표시돼요</span></button>
-      <button class="duo-btn hint" data-a="hint" data-k="n" data-v="${c.n}" data-prev="n" ${none ? "disabled" : ""}><b>"숫자 ${c.n}"이라고 알려주기</b><span>${nCount}장이 표시돼요</span></button>
+      <button class="duo-btn hint c-${c.c}" data-a="hint" data-t="${t}" data-k="c" data-v="${c.c}" data-prev="c" ${none ? "disabled" : ""}><b>"${CNAME[c.c]}"이라고 알려주기</b><span>${cCount}장이 표시돼요</span></button>
+      <button class="duo-btn hint" data-a="hint" data-t="${t}" data-k="n" data-v="${c.n}" data-prev="n" ${none ? "disabled" : ""}><b>"숫자 ${c.n}"이라고 알려주기</b><span>${nCount}장이 표시돼요</span></button>
     </div>`;
 }
 let lastCtx = null;
 // 힌트 버튼에 손가락/마우스를 올리면 그 힌트가 가리킬 상대 카드를 미리 보여 준다
 function previewFrom(el) {
   const document_ = document;
-  document_.querySelectorAll('section[aria-label="상대 손패"] .card').forEach(n => n.classList.remove("preview"));
+  document_.querySelectorAll('section[data-hand] .card').forEach(n => n.classList.remove("preview"));
   if (!el || !lastCtx || lastCtx.me < 0) return;
-  const s = lastCtx.g, t = 1 - lastCtx.me;
+  const s = lastCtx.g, t = +el.dataset.t;
   const k = el.dataset.k, v = k === "c" ? el.dataset.v : +el.dataset.v;
-  const btns = document_.querySelectorAll('section[aria-label="상대 손패"] .card');
+  const btns = document_.querySelectorAll(`section[data-hand="${t}"] .card`);
   s.hands[t].forEach((c, i) => { if ((k === "c" ? c.c === v : c.n === v) && btns[i]) btns[i].classList.add("preview"); });
 }
 document.addEventListener("pointerover", e => { previewFrom(e.target.closest("[data-prev]")); });
@@ -662,6 +664,7 @@ const game = {
   title: "하나비",
   mark: `<div class="mark-h">花火</div>`,
   tagline: "서로의 카드는 보이지만 내 카드는 안 보여요. 힌트만으로 밤하늘에 25발의 불꽃을 완성해 보세요.",
+  players: [2, 3, 4],
   setup(players) { return newGame(players.map(p => ({ id: p.id, name: p.name })), 0); },
   apply(g, seat, a) {
     if (g.status !== "playing" || seat !== g.turn) return null;
@@ -669,7 +672,11 @@ const game = {
       if (!g.hands[seat][a.idx]) return null;
       return a.type === "play" ? actPlay(g, seat, a.idx) : actDiscard(g, seat, a.idx);
     }
-    if (a.type === "hint") { if (a.k !== "c" && a.k !== "n") return null; return actHint(g, seat, a.k, a.k === "c" ? a.v : +a.v); }
+    if (a.type === "hint") {
+      if (a.k !== "c" && a.k !== "n") return null;
+      const t = a.t == null ? (seat + 1) % g.hands.length : +a.t;   // 예전 버전(2인)은 대상이 없었어요
+      return actHint(g, seat, t, a.k, a.k === "c" ? a.v : +a.v);
+    }
     return null;
   },
   result(g) {
@@ -684,10 +691,10 @@ const game = {
     const a = el.dataset.a, s = ctx.g, me = ctx.me;
     if (me < 0) return;
     if (a === "mcard") ctx.sheet(mineSheet(s, me, +el.dataset.i), { label: "내 카드" });
-    else if (a === "pcard") ctx.sheet(hintSheet(s, me, +el.dataset.i), { label: "힌트" });
+    else if (a === "pcard") ctx.sheet(hintSheet(s, me, +el.dataset.t, +el.dataset.i), { label: "힌트" });
     else if (a === "play") ctx.act({ type: "play", idx: +el.dataset.i });
     else if (a === "discard") { if (!ctx.act({ type: "discard", idx: +el.dataset.i })) toast("힌트가 가득해서 버릴 수 없어요"); }
-    else if (a === "hint") { if (!ctx.act({ type: "hint", k: el.dataset.k, v: el.dataset.v })) toast("힌트 토큰이 없어요"); }
+    else if (a === "hint") { if (!ctx.act({ type: "hint", t: +el.dataset.t, k: el.dataset.k, v: el.dataset.v })) toast("힌트 토큰이 없어요"); }
   },
   changed(prev, g) { animate(prev, g); },
   rules: rulesHTML(),
