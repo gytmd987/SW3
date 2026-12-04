@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>시크릿 코드</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gowun+Dodum&family=IBM+Plex+Mono:wght@500;700&display=swap">
+<link rel="stylesheet" href="../shared/duo.css?v=dev">
+<style>
+/* Layout: an exile-camp stone tablet — the clue scroll on top, the 26 lettered cards in a grid, the code slots and submit button under it. */
+:root {
+  color-scheme: dark;
+  --bg: #17140f;
+  --panel: rgba(240, 220, 180, .06);
+  --line: rgba(230, 205, 160, .18);
+  --fg: #f1e9da;
+  --muted: #b3a58b;
+  --accent: #e9b65a;
+  --accent-fg: #241a0c;
+  --danger: #ff7a6b;
+  --ok: #8fd18a;
+  --sheet: #231d15;
+  --scrim: rgba(8, 6, 3, .65);
+  --f-display: "Black Han Sans", "Gowun Dodum", sans-serif;
+  --f-body: "Gowun Dodum", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --stone: #e9dfca;
+  --ink: #2a2318;
+  --c0: #d8453b; --c1: #2f6fd1; --c2: #e3a512; --c3: #2f9a5e;
+}
+body { background-color: var(--bg); background-image: radial-gradient(110% 70% at 50% 0%, #2b231a, var(--bg)); background-attachment: fixed; }
+.duo-title { color: var(--accent); font-weight: 400; }
+.mark-sc { width: 128px; height: 96px; }
+.sc-top { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 13px; color: var(--muted); }
+.sc-top b { color: var(--fg); font-family: var(--f-mono); font-size: 15px; }
+.sc-top .me b { color: var(--accent); }
+.sc-clues { margin: 0; padding: 10px 12px 10px 30px; border-radius: 14px; background: var(--stone); color: var(--ink); box-shadow: inset 0 0 0 1px rgba(0,0,0,.15), 0 6px 14px rgba(0,0,0,.4); display: flex; flex-direction: column; gap: 4px; }
+.sc-clues li { font-size: 14.5px; line-height: 1.35; cursor: pointer; }
+.sc-clues li.x { text-decoration: line-through; opacity: .4; }
+.sc-clues li::marker { font-family: var(--f-mono); font-weight: 700; color: #8a6a2e; }
+.sc-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.sc-card { position: relative; aspect-ratio: .78; border-radius: 9px; border: none; padding: 0; background: var(--stone); color: var(--ink); box-shadow: 0 3px 6px rgba(0,0,0,.45), inset 0 -3px 0 rgba(0,0,0,.12); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font: inherit; }
+.sc-card .lt { position: absolute; top: 3px; left: 5px; font-family: var(--f-mono); font-weight: 700; font-size: 11px; color: #7a6a4e; }
+.sc-card .n { font-family: var(--f-mono); font-weight: 700; font-size: 20px; line-height: 1; }
+.sc-card svg { width: 46%; height: auto; }
+.sc-card.sel { outline: 3px solid var(--accent); outline-offset: 1px; transform: translateY(-2px); }
+.sc-card.sel .lt { color: var(--accent-fg); background: var(--accent); border-radius: 4px; padding: 0 3px; left: 3px; }
+.sc-card.x { opacity: .28; }
+.sc-card.x::after { content: ""; position: absolute; inset: 18% 18%; background: linear-gradient(45deg, transparent 46%, #b0302a 46% 54%, transparent 54%), linear-gradient(-45deg, transparent 46%, #b0302a 46% 54%, transparent 54%); }
+.sc-card.ans { outline: 3px solid var(--ok); outline-offset: 1px; }
+.sc-modes { display: flex; gap: 6px; }
+.sc-modes button { flex: 1; padding: 9px; border-radius: 12px; border: 1px solid var(--line); background: transparent; font-size: 14px; }
+.sc-modes button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); background: var(--panel); }
+.sc-code { display: flex; gap: 8px; justify-content: center; }
+.sc-code span { width: 46px; height: 54px; border-radius: 10px; border: 2px dashed var(--line); display: grid; place-items: center; font-family: var(--f-mono); font-weight: 700; font-size: 26px; color: var(--accent); }
+.sc-code span.on { border-style: solid; border-color: var(--accent); background: var(--panel); }
+.sc-say { margin: 0; text-align: center; font-size: 14px; min-height: 1.5em; text-wrap: balance; }
+.sc-say em { font-style: normal; color: var(--accent); }
+.sc-say .bad { color: var(--danger); }
+.sc-tries { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; font-family: var(--f-mono); font-size: 13px; }
+.sc-tries span { padding: 1px 8px; border-radius: 6px; background: rgba(255, 122, 107, .15); color: var(--danger); text-decoration: line-through; }
+.sc-acts { display: flex; gap: 8px; }
+.sc-acts .duo-btn { flex: 1; }
+.rule-demo { display: flex; gap: 6px; max-width: 280px; }
+.rule-demo .sc-card { width: 56px; }
+@media (min-width: 560px) { .sc-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
+</style>
+</head>
+<body>
+<div class="duo" id="app"></div>
+<div id="layer"></div>
+<script src="../shared/duo.js?v=dev"></script>
+<script src="engine.js?v=dev"></script>
+<script>
+(() => {
+"use strict";
+const { esc, rnd } = DuoUtil;
+const E = window.SCE;
+const L = E.LETTERS;
+const SHAPE = [
+  c => `<svg viewBox="0 0 20 20"><path d="M10 1.5l2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6L1.4 7.8l6-.7z" fill="${c}"/></svg>`,
+  c => `<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="${c}"/></svg>`,
+  c => `<svg viewBox="0 0 20 20"><path d="M10 2l8.5 15h-17z" fill="${c}"/></svg>`,
+  c => `<svg viewBox="0 0 20 20"><rect x="2.5" y="2.5" width="15" height="15" rx="1.5" fill="${c}"/></svg>`,
+];
+const shape = (s, c) => SHAPE[s](`var(--c${c})`);
+const cardHTML = (card, i, cls = "", attrs = "") => `<button class="sc-card ${cls}" ${attrs} aria-label="${L[i]} 자리, ${card.n}, ${E.CNAME[card.c]} ${E.SHAPES[card.s]}"><span class="lt">${L[i]}</span><span class="n">${card.n}</span>${shape(card.s, card.c)}</button>`;
+const MARK = `<svg class="mark-sc" viewBox="0 0 128 96" aria-hidden="true">${[["S", 7, 0, 0], ["E", 13, 1, 1], ["C", 21, 2, 2], ["R", 4, 3, 3]].map(([l, n, s, c], i) => `<g transform="translate(${6 + i * 30} ${12 + (i % 2) * 10})"><rect width="26" height="34" rx="4" fill="#e9dfca"/><text x="4" y="9" font-family="monospace" font-weight="700" font-size="7" fill="#7a6a4e">${l}</text><text x="13" y="21" text-anchor="middle" font-family="monospace" font-weight="700" font-size="11" fill="#2a2318">${n}</text><g transform="translate(8 22) scale(.5)">${SHAPE[s](["#d8453b", "#2f6fd1", "#e3a512", "#2f9a5e"][c]).replace(/<\/?svg[^>]*>/g, "")}</g></g>`).join("")}<text x="64" y="88" text-anchor="middle" font-family="sans-serif" font-weight="800" font-size="11" letter-spacing="3" fill="#e9b65a">SECRET CODE</text></svg>`;
+const secs = ms => Math.round(ms / 1000);
+
+const game = {
+  id: "secretcode",
+  title: "시크릿 코드",
+  mark: MARK,
+  tagline: "알파벳 자리에 놓인 카드 26장. 단서를 모두 만족하는 딱 하나뿐인 4장을 먼저 찾아내세요.",
+  solo: true,
+  players: [2, 3, 4],
+  options: [
+    { id: "rounds", label: "판 수", def: 3, choices: [{ v: 1, label: "1판" }, { v: 3, label: "3판" }, { v: 5, label: "5판" }] },
+    { id: "level", label: "단서", def: "normal", choices: [{ v: "normal", label: "보통 (합이 정확히 나올 수 있어요)" }, { v: "hard", label: "어려움 (단서 6개, 정확한 합 없음)" }] },
+  ],
+  setup(players, opts, env) { return E.setup(players, rnd, Object.assign({}, opts, { solo: !!(env && env.solo) })); },
+  apply(g, seat, a, env) { return E.apply(g, seat, a, env.names, rnd); },
+  result(g, ctx) {
+    if (!g.over || g.phase !== "scored") return null;
+    const N = ctx.names, seats = g.score.map((_, s) => s);
+    if (g.solo) {
+      const h = g.history;
+      return { title: "연습 끝!", html: `<table class="duo-table"><tbody>${h.map(x => `<tr><td>${x.round}번째 코드 ${x.code}</td><td class="num">${x.p[0].done != null ? secs(x.p[0].done) + "초" : "포기"}</td><td class="num">틀림 ${x.p[0].wrong}</td></tr>`).join("")}</tbody></table>` };
+    }
+    const best = Math.max(...g.score), top = seats.filter(s => g.score[s] === best);
+    return { title: top.length > 1 ? `무승부! (${top.map(s => esc(N[s])).join(", ")})` : `${esc(N[top[0]])} 님 승리!`,
+      html: `<table class="duo-table"><thead><tr><th>코드</th>${seats.map(s => `<th>${esc(N[s])}</th>`).join("")}</tr></thead><tbody>
+      ${g.history.map(h => `<tr><td style="font-family:var(--f-mono)">${h.code}</td>${seats.map(s => `<td class="num">${h.p[s].done != null ? secs(h.p[s].done) + "초" : "—"}${h.award[s] ? ` (+${h.award[s]})` : ""}</td>`).join("")}</tr>`).join("")}
+      <tr><td><b>점수</b></td>${seats.map(s => `<td class="num"><b>${g.score[s]}</b></td>`).join("")}</tr></tbody></table>` };
+  },
+  render(ctx) {
+    const g = ctx.g, N = ctx.names, ui = ctx.ui;
+    const me = ctx.me < 0 ? 0 : ctx.me, spect = ctx.me < 0, P = g.p[me];
+    const seats = g.score.map((_, s) => s), ops = seats.filter(s => s !== me);
+    if (ui.rid !== g.rid) { ui.rid = g.rid; ui.sel = []; ui.x = {}; ui.cx = {}; ui.t0 = Date.now(); ui.mode = "pick"; }
+    const solving = !spect && g.phase === "solving" && P.done == null && !P.out;
+    const scored = g.phase === "scored";
+    const ansSet = new Set(scored || (P && (P.done != null || P.out)) ? g.answer : []);
+
+    const stat = s => { const x = g.p[s]; return g.phase !== "solving" ? "" : x.done != null ? ` <span style="color:var(--ok)">${secs(x.done)}초에 풀었어요</span>` : x.out ? " 탈락" : x.wrong ? ` (틀림 ${x.wrong})` : " 푸는 중"; };
+    const top = `<div class="sc-top"><span>${g.round}/${g.rounds}번째 코드</span>
+      ${g.solo ? `<span class="me">연습 · 틀림 <b>${P.wrong}</b></span>` : [me, ...ops].map(s => `<span class="${s === me ? "me" : ""}">${s === me ? "나" : esc(N[s])} <b>${g.score[s]}</b>${stat(s)}</span>`).join("")}</div>`;
+
+    const clues = `<ol class="sc-clues" aria-label="단서">${g.clues.map((t, i) => `<li data-a="clue" data-i="${i}" class="${ui.cx[i] ? "x" : ""}">${esc(t)}</li>`).join("")}</ol>`;
+    const grid = `<div class="sc-grid">${g.cards.map((c, i) => cardHTML(c, i, [ui.sel.includes(i) ? "sel" : "", ui.x[i] ? "x" : "", ansSet.has(i) ? "ans" : ""].join(" "), `data-a="card" data-i="${i}" ${solving ? "" : "tabindex=-1"}`)).join("")}</div>`;
+
+    let body = "";
+    if (solving) {
+      const code = ui.sel.slice().sort((a, b) => a - b).map(i => L[i]);
+      body = `<div class="sc-modes" role="group" aria-label="누르면">
+          <button data-a="mode" data-v="pick" aria-pressed="${ui.mode === "pick"}">카드 고르기</button>
+          <button data-a="mode" data-v="cross" aria-pressed="${ui.mode === "cross"}">아닌 카드 지우기</button></div>
+        <div class="sc-code" aria-label="고른 코드">${[0, 1, 2, 3].map(k => `<span class="${code[k] ? "on" : ""}">${code[k] || ""}</span>`).join("")}</div>
+        ${P.tries.length ? `<div class="sc-tries">${P.tries.map(t => `<span>${t}</span>`).join("")}</div>` : ""}
+        <p class="sc-say">${ui.flash ? `<span class="bad">${esc(ui.flash)}</span>` : code.length < 4 ? `카드 <em>4장</em>을 고르세요 (${code.length}/4). 단서를 누르면 줄이 그어져요.` : `코드 <em>${code.join("")}</em> — 맞으면 제출하세요`}</p>
+        <div class="sc-acts"><button class="duo-btn primary" data-a="submit" ${code.length === 4 ? "" : "disabled"}><b>코드 제출</b><span>${g.solo ? "틀려도 계속할 수 있어요" : `틀리면 ${E.MAX_WRONG - P.wrong}번 남아요`}</span></button>
+          <button class="duo-btn warn" data-a="giveup"><b>${ui.giveArm ? "정말 포기? 한 번 더" : "포기"}</b><span>정답을 보여 줘요</span></button></div>`;
+    } else if (scored) {
+      const h = g.history[g.history.length - 1];
+      body = `<div class="duo-panel"><h2>정답 코드 <span style="font-family:var(--f-mono);color:var(--ok)">${h.code}</span></h2>
+        ${g.solo ? "" : `<table class="duo-table"><tbody>${seats.map(s => `<tr><td>${esc(N[s])}</td><td class="num">${h.p[s].done != null ? secs(h.p[s].done) + "초" : "못 풀었어요"}</td><td class="num">틀림 ${h.p[s].wrong}</td><td class="num">${h.award[s] ? "+" + h.award[s] : ""}</td></tr>`).join("")}</tbody></table>`}
+        ${g.over || spect ? "" : `<div class="duo-row"><button class="duo-btn primary" data-a="next"><b>다음 코드</b><span>${g.solo ? "새 문제" : "누르면 모두 바로 시작해요"}</span></button></div>`}</div>`;
+    } else if (!spect) {
+      const wait = ops.filter(s => g.p[s].done == null && !g.p[s].out).map(s => esc(N[s])).join(", ");
+      body = `<p class="sc-say">${P.done != null ? `<em>정답!</em> ${secs(P.done)}초 만에 풀었어요.` : "이번 코드는 여기까지예요. 초록 테두리가 정답이에요."} ${wait} 님을 기다리는 중…</p>`;
+    } else body = `<p class="sc-say">다른 사람들이 푸는 중이에요</p>`;
+    return top + clues + grid + body;
+  },
+  onClick(el, ctx) {
+    const g = ctx.g, ui = ctx.ui, a = el.dataset.a;
+    ui.flash = "";
+    if (a === "clue") { const i = +el.dataset.i; ui.cx[i] = !ui.cx[i]; ctx.rerender(); return; }
+    if (a === "mode") { ui.mode = el.dataset.v; ctx.rerender(); return; }
+    if (a === "next") { ctx.act({ type: "next" }); return; }
+    const me = ctx.me; if (me < 0) return;
+    const P = g.p[me]; if (g.phase !== "solving" || P.done != null || P.out) return;
+    if (a === "card") {
+      const i = +el.dataset.i;
+      if (ui.mode === "cross") { ui.x[i] = !ui.x[i]; if (ui.x[i]) ui.sel = ui.sel.filter(k => k !== i); }
+      else if (ui.sel.includes(i)) ui.sel = ui.sel.filter(k => k !== i);
+      else if (ui.sel.length < 4) { ui.sel.push(i); ui.x[i] = false; }
+      else ctx.toast("4장까지 고를 수 있어요. 고른 카드를 다시 누르면 빠져요");
+      ctx.rerender(); return;
+    }
+    if (a === "submit" && ui.sel.length === 4) {
+      const code = E.codeOf(ui.sel);
+      if (ctx.act({ type: "submit", rid: g.rid, spots: ui.sel.slice(), ms: Date.now() - ui.t0 })) {
+        const P2 = ctx.g.p[me];
+        if (P2.done == null) { ui.flash = `${code}는 아니에요`; ui.sel = []; ctx.rerender(); }
+      }
+      return;
+    }
+    if (a === "giveup") {
+      if (!ui.giveArm) { ui.giveArm = true; ctx.rerender(); setTimeout(() => { ui.giveArm = false; ctx.rerender(); }, 3500); return; }
+      ui.giveArm = false; ctx.act({ type: "giveup" });
+    }
+  },
+  changed(prev, g, ctx) {
+    if (g.phase === "scored" && prev.phase === "solving") ctx.toast(`정답은 ${g.code}`);
+    else if (g.round > prev.round) ctx.toast(`${g.round}번째 코드 시작!`);
+  },
+  rules: `
+  <p>데블스 플랜 3의 유배지 게임 '시크릿 코드'를 바탕으로 만든 추리 게임이에요. 혼자 연습하거나 2~4명이 같은 문제를 누가 먼저 푸는지 겨뤄요.</p>
+  <h3>카드</h3>
+  <p>A부터 Z까지 26개 자리에 카드가 한 장씩 있어요. 카드마다 <b>숫자</b>(1~26, 한 번씩), <b>문양</b>(별·원·세모·네모), <b>색</b>(빨강·파랑·노랑·초록)이 있어요. 판마다 새로 섞여요.</p>
+  <div class="rule-demo">${cardHTML({ n: 7, s: 0, c: 0 }, 2)}${cardHTML({ n: 19, s: 1, c: 1 }, 7)}${cardHTML({ n: 3, s: 2, c: 2 }, 12)}${cardHTML({ n: 24, s: 3, c: 3 }, 20)}</div>
+  <h3>목표</h3>
+  <p>단서 5~6개를 <b>모두 만족하는 카드 4장</b>을 찾아요. 그런 조합은 언제나 <b>딱 하나</b>예요. 고른 4장의 알파벳을 순서대로 이은 것이 코드예요 (예: CHMU).</p>
+  <h3>단서 예시</h3>
+  <ul><li>네 카드의 숫자 합은 50이다</li><li>빨간 카드는 정확히 2장이다 / 별 카드는 한 장도 없다</li><li>색은 모두 3가지다 · 노란 세모 카드가 있다</li><li>가장 큰 숫자와 가장 작은 숫자의 차는 14이다 · 1 차이 나는 두 숫자가 있다</li><li>모음 자리(A·E·I·O·U) 카드가 1장 있다 · A~M 자리 카드는 2장이다</li></ul>
+  <p class="sub">"정확히 2장", "가장 큰 숫자"처럼 단서는 모두 <b>고른 4장</b>에 대한 말이에요.</p>
+  <h3>점수 (여럿이 할 때)</h3>
+  <ul><li>먼저 푼 순서대로 3점 · 2점 · 1점 (2명이면 3점 · 1점).</li>
+  <li>틀린 코드는 ${E.MAX_WRONG}번까지. ${E.MAX_WRONG}번 틀리면 그 문제는 탈락이에요. 혼자 연습할 때는 계속 시도할 수 있어요.</li>
+  <li>정한 판 수가 끝나면 점수가 가장 높은 사람이 이겨요.</li></ul>
+  <h3>화면 쓰는 법</h3>
+  <ul><li>"카드 고르기"에서 카드를 누르면 코드 칸에 들어가요. 다시 누르면 빠져요.</li>
+  <li>"아닌 카드 지우기"로 바꾸면 누른 카드에 ✕가 쳐져요. 후보를 줄여 갈 때 써요.</li>
+  <li>단서를 누르면 줄이 그어져요. 다 확인한 단서를 표시해 두세요.</li></ul>
+  <h3>이 앱에 대해</h3>
+  <p>방송 규칙(카드 26장, 단서 5~6개, 4장 찾기)을 바탕으로 만들었고, 문양·색 종류와 단서 문장은 이 앱에서 정했어요. 문제는 매번 새로 만들고, 정답이 하나뿐인지 컴퓨터가 확인해요.</p>`,
+};
+Duo(game);
+})();
+</script>
+</body>
+</html>
