@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>울타리 치기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gowun+Dodum&family=IBM+Plex+Mono:wght@600;700&display=swap">
+<link rel="stylesheet" href="../shared/duo.css?v=b3d37ea">
+<style>
+/* Layout: a sandy field of posts fills the width; tap between two posts to build a fence; the timer and scores sit above, undo/clear below. */
+:root {
+  color-scheme: dark;
+  --bg: #151a12;
+  --panel: rgba(230, 240, 210, .06);
+  --line: rgba(220, 230, 190, .18);
+  --fg: #eef0e2;
+  --muted: #a9b096;
+  --accent: #e6b64e;
+  --accent-fg: #221a08;
+  --danger: #ff7a6b;
+  --ok: #9ad97f;
+  --sheet: #20271b;
+  --scrim: rgba(5, 8, 3, .65);
+  --f-display: "Black Han Sans", "Gowun Dodum", sans-serif;
+  --f-body: "Gowun Dodum", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --sand: #d9c79c;
+  --wood: #8a5a2b;
+}
+body { background-color: var(--bg); background-image: radial-gradient(110% 70% at 50% 0%, #263021, var(--bg)); background-attachment: fixed; }
+.duo-title { color: var(--accent); font-weight: 400; }
+.mark-f { width: 120px; height: 96px; }
+.f-top { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 13px; color: var(--muted); }
+.f-top b { color: var(--fg); font-family: var(--f-mono); font-size: 15px; }
+.f-top .me b { color: var(--accent); }
+.f-top .done { color: var(--ok); }
+.f-board { display: block; width: 100%; max-width: 520px; margin: 0 auto; border-radius: 16px; background: linear-gradient(160deg, #e3d3aa, #cdb886); box-shadow: inset 0 0 0 2px rgba(90, 60, 20, .35), 0 12px 26px rgba(0, 0, 0, .45); touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.f-board .post { fill: #5a3a1c; }
+.f-board .num { font-family: var(--f-mono); font-weight: 700; fill: #3a2a14; text-anchor: middle; dominant-baseline: central; }
+.f-board .num.ok { fill: rgba(58, 42, 20, .32); }
+.f-board .num.over { fill: #c0392b; }
+.f-board .fence { stroke: var(--wood); stroke-linecap: round; }
+.f-board .fence.sol { stroke: rgba(47, 140, 70, .75); }
+.f-board .fence.win { stroke: #2f8c46; }
+.f-board .xx { stroke: #b0302a; stroke-linecap: round; }
+.f-board .hit { fill: transparent; cursor: pointer; }
+.f-board .ghost { stroke: rgba(90, 60, 20, .12); stroke-linecap: round; }
+.f-say { margin: 0; text-align: center; font-size: 14px; min-height: 1.5em; text-wrap: balance; }
+.f-say em { font-style: normal; color: var(--accent); }
+.f-acts { display: flex; gap: 8px; }
+.f-acts .duo-btn { flex: 1; }
+.f-timer { font-family: var(--f-mono); color: var(--accent); }
+.rule-demo { width: 180px; }
+</style>
+</head>
+<body>
+<div class="duo" id="app"></div>
+<div id="layer"></div>
+<script src="../shared/duo.js?v=b3d37ea"></script>
+<script src="engine.js?v=b3d37ea"></script>
+<script>
+(() => {
+"use strict";
+const { esc, rnd, store } = DuoUtil;
+// 친 울타리는 이 폰에 저장해 둬요 (앱을 나갔다 와도 그대로)
+const saveMarks = ui => store.set("fence-marks", { rid: ui.rid, marks: ui.marks, t0: ui.t0 });
+const E = window.FNE;
+const CELL = 10, PAD = 3;
+const secs = ms => Math.round(ms / 1000);
+
+// 판 그리기 (state: 0 없음, 1 울타리, 2 ✕)
+function boardSVG(R, C, clues, marks, o) {
+  const geo = E.G(R, C), W = C * CELL + PAD * 2, H = R * CELL + PAD * 2;
+  const X = c => PAD + c * CELL, Y = r => PAD + r * CELL;
+  const ends = e => { const [a, b] = geo.edgeVerts[e], P = p => [X(p % (C + 1)), Y(Math.floor(p / (C + 1)))]; return [P(a), P(b)]; };
+  let s = "";
+  for (let e = 0; e < geo.E; e++) { const [[x1, y1], [x2, y2]] = ends(e); s += `<line class="ghost" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke-width=".6"/>`; }
+  const on = marks.map(v => v === 1 ? 1 : 0);
+  clues.forEach((k, cell) => {
+    if (k < 0) return;
+    const r = Math.floor(cell / C), c = cell % C, n = E.countSides(geo, on, cell);
+    s += `<text class="num ${n === k ? "ok" : n > k ? "over" : ""}" x="${X(c) + CELL / 2}" y="${Y(r) + CELL / 2 + .3}" font-size="5.6">${k}</text>`;
+  });
+  if (o.solution) o.solution.forEach((v, e) => { if (v && !on[e]) { const [[x1, y1], [x2, y2]] = ends(e); s += `<line class="fence sol" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke-width="1.1" stroke-dasharray="1.6 1.2"/>`; } });
+  marks.forEach((v, e) => {
+    const [[x1, y1], [x2, y2]] = ends(e);
+    if (v === 1) s += `<line class="fence ${o.win ? "win" : ""}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke-width="1.5"/>`;
+    else if (v === 2) { const mx = (x1 + x2) / 2, my = (y1 + y2) / 2, d = 1.1; s += `<path class="xx" d="M${mx - d} ${my - d}L${mx + d} ${my + d}M${mx + d} ${my - d}L${mx - d} ${my + d}" stroke-width=".55"/>`; }
+  });
+  for (let r = 0; r <= R; r++) for (let c = 0; c <= C; c++) s += `<circle class="post" cx="${X(c)}" cy="${Y(r)}" r=".95"/>`;
+  // 누르는 자리: 선분 양 끝점과 양옆 칸 가운데를 잇는 마름모 (판 전체를 빈틈없이 나눠요)
+  if (o.play) for (let e = 0; e < geo.E; e++) {
+    const [[x1, y1], [x2, y2]] = ends(e), mx = (x1 + x2) / 2, my = (y1 + y2) / 2, h = x1 === x2;
+    const q = CELL / 2, pts = h ? [[x1, y1], [mx + q, my], [x2, y2], [mx - q, my]] : [[x1, y1], [mx, my + q], [x2, y2], [mx, my - q]];
+    s += `<polygon class="hit" data-a="e" data-e="${e}" points="${pts.map(p => p.join(",")).join(" ")}"/>`;
+  }
+  return `<svg class="f-board" viewBox="0 0 ${W} ${H}" role="img" aria-label="울타리 판 ${R}×${C}">${s}</svg>`;
+}
+const MARK = `<svg class="mark-f" viewBox="0 0 120 96" aria-hidden="true"><rect x="6" y="6" width="108" height="84" rx="12" fill="#d9c79c"/><path d="M24 22H60V40H96V74H42V56H24Z" fill="none" stroke="#8a5a2b" stroke-width="4" stroke-linejoin="round"/>${[0, 1, 2, 3, 4].flatMap(i => [0, 1, 2, 3].map(j => `<circle cx="${24 + i * 18}" cy="${22 + j * 17.3}" r="2.2" fill="#5a3a1c"/>`)).join("")}<text x="42" y="35" font-family="monospace" font-weight="700" font-size="11" fill="#3a2a14">3</text><text x="78" y="68" font-family="monospace" font-weight="700" font-size="11" fill="#3a2a14">2</text></svg>`;
+
+const game = {
+  id: "fence",
+  title: "울타리 치기",
+  mark: MARK,
+  tagline: "말뚝 사이에 울타리를 쳐서 하나로 이어진 고리를 만드세요. 칸의 숫자만큼 그 칸에 울타리가 둘러져야 해요.",
+  solo: true,
+  players: [2, 3, 4],
+  options: [
+    { id: "level", label: "크기", def: "normal", choices: [{ v: "easy", label: "5×5 (쉬움)" }, { v: "normal", label: "6×6 (보통)" }, { v: "hard", label: "7×7 (어려움)" }, { v: "expert", label: "8×8 (아주 어려움)" }] },
+    { id: "rounds", label: "판 수", def: 3, choices: [{ v: 1, label: "1판" }, { v: 3, label: "3판" }, { v: 5, label: "5판" }] },
+  ],
+  setup(players, opts, env) { return E.setup(players, rnd, Object.assign({}, opts, { solo: !!(env && env.solo) })); },
+  apply(g, seat, a, env) { return E.apply(g, seat, a, env.names, rnd); },
+  result(g, ctx) {
+    if (!g.over || g.phase !== "scored") return null;
+    const N = ctx.names, seats = g.score.map((_, s) => s);
+    if (g.solo) return { title: "연습 끝!", html: `<table class="duo-table"><tbody>${g.history.map(h => `<tr><td>${h.round}번째 울타리</td><td class="num">${h.p[0].done != null ? secs(h.p[0].done) + "초" : "포기"}</td></tr>`).join("")}</tbody></table>` };
+    const best = Math.max(...g.score), top = seats.filter(s => g.score[s] === best);
+    return { title: top.length > 1 ? `무승부! (${top.map(s => esc(N[s])).join(", ")})` : `${esc(N[top[0]])} 님 승리!`,
+      html: `<table class="duo-table"><thead><tr><th>판</th>${seats.map(s => `<th>${esc(N[s])}</th>`).join("")}</tr></thead><tbody>
+      ${g.history.map(h => `<tr><td>${h.round}</td>${seats.map(s => `<td class="num">${h.p[s].done != null ? secs(h.p[s].done) + "초" : "—"}${h.award[s] ? ` (+${h.award[s]})` : ""}</td>`).join("")}</tr>`).join("")}
+      <tr><td><b>점수</b></td>${seats.map(s => `<td class="num"><b>${g.score[s]}</b></td>`).join("")}</tr></tbody></table>` };
+  },
+  render(ctx) {
+    const g = ctx.g, N = ctx.names, ui = ctx.ui;
+    const me = ctx.me < 0 ? 0 : ctx.me, spect = ctx.me < 0, P = g.p[me];
+    const seats = g.score.map((_, s) => s), ops = seats.filter(s => s !== me);
+    const geo = E.G(g.R, g.C);
+    if (ui.rid !== g.rid) {
+      const saved = store.get("fence-marks", null);
+      ui.rid = g.rid; ui.hist = [];
+      if (saved && saved.rid === g.rid && saved.marks.length === geo.E) { ui.marks = saved.marks; ui.t0 = saved.t0; }
+      else { ui.marks = new Array(geo.E).fill(0); ui.t0 = Date.now(); saveMarks(ui); }
+    }
+    const solving = !spect && g.phase === "solving" && P.done == null && !P.out;
+    const showSol = !spect && (P.out || g.phase === "scored") && !(P.done != null);
+
+    const stat = s => { const x = g.p[s]; return g.phase !== "solving" ? "" : x.done != null ? ` <span class="done">${secs(x.done)}초 완성</span>` : x.out ? " 포기" : " 치는 중"; };
+    const top = `<div class="f-top"><span>${g.round}/${g.rounds}번째 · ${g.R}×${g.C}</span>
+      ${g.solo ? `<span class="me">연습</span>` : [me, ...ops].map(s => `<span class="${s === me ? "me" : ""}">${s === me ? "나" : esc(N[s])} <b>${g.score[s]}</b>${stat(s)}</span>`).join("")}
+      ${solving ? `<span class="f-timer" id="f-timer"></span>` : ""}</div>`;
+    const board = boardSVG(g.R, g.C, g.clues, ui.marks, { play: solving, win: P && P.done != null, solution: showSol ? g.solution : null });
+
+    let body = "";
+    if (solving) {
+      body = `<p class="f-say">말뚝 사이를 누르면 <em>울타리</em> → <em>✕</em>(여긴 아님) → 빈칸 순서로 바뀌어요. 고리가 완성되면 바로 끝나요.</p>
+        <div class="f-acts"><button class="duo-btn" data-a="undo" ${ui.hist.length ? "" : "disabled"}><b>되돌리기</b><span>방금 바꾼 것 취소</span></button>
+          <button class="duo-btn" data-a="clear"><b>${ui.clearArm ? "정말 다 지울까요?" : "다 지우기"}</b><span>처음부터 다시</span></button>
+          <button class="duo-btn warn" data-a="giveup"><b>${ui.giveArm ? "정말 포기?" : "포기"}</b><span>답을 보여 줘요</span></button></div>`;
+    } else if (g.phase === "scored") {
+      const h = g.history[g.history.length - 1];
+      body = `<div class="duo-panel"><h2>${h.round}번째 울타리 결과</h2>
+        ${g.solo ? `<p class="duo-note">${h.p[0].done != null ? `${secs(h.p[0].done)}초 만에 완성했어요.` : "점선이 정답 울타리예요."}</p>` : `<table class="duo-table"><tbody>${seats.map(s => `<tr><td>${esc(N[s])}</td><td class="num">${h.p[s].done != null ? secs(h.p[s].done) + "초" : "못 했어요"}</td><td class="num">${h.award[s] ? "+" + h.award[s] : ""}</td></tr>`).join("")}</tbody></table>`}
+        ${g.over || spect ? "" : `<div class="duo-row"><button class="duo-btn primary" data-a="next"><b>다음 판</b><span>${g.solo ? "새 문제" : "누르면 모두 바로 시작해요"}</span></button></div>`}</div>`;
+    } else if (!spect) {
+      const wait = ops.filter(s => g.p[s].done == null && !g.p[s].out).map(s => esc(N[s])).join(", ");
+      body = `<p class="f-say">${P.done != null ? `<em>완성!</em> ${secs(P.done)}초 걸렸어요.` : "이번 판은 포기했어요. 점선이 정답이에요."} ${wait} 님을 기다리는 중…</p>`;
+    } else body = `<p class="f-say">다른 사람들이 울타리를 치는 중이에요</p>`;
+    return top + board + body;
+  },
+  mounted(root, ctx) {
+    clearInterval(game._tick);
+    const el = document.getElementById("f-timer"); if (!el) return;
+    const t0 = ctx.ui.t0, paint = () => { const s = Math.floor((Date.now() - t0) / 1000); el.textContent = `⏱ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+    paint(); game._tick = setInterval(paint, 1000);
+  },
+  onClick(el, ctx) {
+    const g = ctx.g, ui = ctx.ui, a = el.dataset.a, me = ctx.me;
+    if (a === "next") { ctx.act({ type: "next" }); return; }
+    if (me < 0 || g.phase !== "solving" || g.p[me].done != null || g.p[me].out) return;
+    if (a === "e") {
+      const e = +el.dataset.e;
+      ui.hist.push([e, ui.marks[e]]); if (ui.hist.length > 300) ui.hist.shift();
+      ui.marks[e] = (ui.marks[e] + 1) % 3; saveMarks(ui);
+      const on = ui.marks.map(v => (v === 1 ? 1 : 0));
+      if (E.solved(E.G(g.R, g.C), g.clues, on)) { ctx.act({ type: "submit", rid: g.rid, on, ms: Date.now() - ui.t0 }); ctx.toast("울타리 완성!"); }
+      ctx.rerender(); return;
+    }
+    if (a === "undo") { const h = ui.hist.pop(); if (h) { ui.marks[h[0]] = h[1]; saveMarks(ui); } ctx.rerender(); return; }
+    if (a === "clear") {
+      if (!ui.clearArm) { ui.clearArm = true; ctx.rerender(); setTimeout(() => { ui.clearArm = false; ctx.rerender(); }, 3000); return; }
+      ui.clearArm = false; ui.marks = ui.marks.map(() => 0); ui.hist = []; saveMarks(ui); ctx.rerender(); return;
+    }
+    if (a === "giveup") {
+      if (!ui.giveArm) { ui.giveArm = true; ctx.rerender(); setTimeout(() => { ui.giveArm = false; ctx.rerender(); }, 3000); return; }
+      ui.giveArm = false; ctx.act({ type: "giveup" });
+    }
+  },
+  changed(prev, g, ctx) {
+    if (g.round > prev.round) ctx.toast(`${g.round}번째 울타리 시작!`);
+    else if (g.order.length > prev.order.length && g.order[g.order.length - 1] !== ctx.me) ctx.toast(`${ctx.names[g.order[g.order.length - 1]]} 님이 완성했어요!`);
+  },
+  rules: `
+  <p>데블스 플랜 3 유배지 매치의 '울타리 치기'(루프 펜스, 일본에서는 '슬리더링크')를 바탕으로 만든 퍼즐이에요. 혼자 연습하거나 2~4명이 같은 판을 누가 먼저 완성하는지 겨뤄요.</p>
+  <h3>규칙</h3>
+  <ol><li>점(말뚝) 사이를 가로나 세로로 이어 <b>울타리</b>를 쳐요.</li>
+  <li>울타리는 끊기거나 갈라지지 않는 <b>고리 하나</b>가 되어야 해요. 한 말뚝에서 세 갈래 이상 나뉘거나, 고리가 두 개 생기면 안 돼요.</li>
+  <li>숫자가 있는 칸은 네 변 중 <b>정확히 그 숫자만큼</b> 울타리가 쳐져 있어야 해요. 숫자 없는 칸은 몇 개든 괜찮아요.</li></ol>
+  <div class="rule-demo">${boardSVG(3, 3, [3, -1, -1, -1, 3, -1, 0, -1, -1], (() => { const geo = E.G(3, 3), m = new Array(geo.E).fill(0); [geo.hE(0, 0), geo.hE(0, 1), geo.vE(0, 0), geo.vE(0, 2), geo.hE(1, 0), geo.vE(1, 1), geo.vE(1, 2), geo.hE(2, 1)].forEach(e => { m[e] = 1; }); return m; })(), { win: true })}</div>
+  <p class="sub">예: 왼쪽 위 3과 가운데 3은 세 변, 왼쪽 아래 0은 한 변도 울타리가 없어요.</p>
+  <h3>풀이 요령</h3>
+  <ul><li><b>0</b> 주변 네 변은 모두 울타리가 아니에요. ✕로 먼저 지워 두세요.</li>
+  <li>모서리 칸의 <b>3</b>은 판 모서리 쪽 두 변이 꼭 울타리예요.</li>
+  <li>울타리가 끝나는 말뚝에서는 반드시 한 방향으로 이어져야 해요. 갈 곳이 하나뿐이면 거기예요.</li></ul>
+  <h3>점수 (여럿이 할 때)</h3>
+  <p>먼저 완성한 순서대로 3점 · 2점 · 1점 (2명이면 3점 · 1점). 정한 판 수가 끝나면 점수가 높은 사람이 이겨요.</p>
+  <h3>화면 쓰는 법</h3>
+  <ul><li>말뚝 사이를 누를 때마다 울타리 → ✕ → 빈칸으로 바뀌어요. 선 근처 아무 데나 눌러도 돼요.</li>
+  <li>숫자를 채우면 흐려지고, 넘치면 빨개져요. 고리가 완성되면 자동으로 끝나요.</li></ul>
+  <h3>이 앱에 대해</h3>
+  <p>판은 매번 새로 만들고, 답이 딱 하나뿐인지 컴퓨터가 확인해요.</p>`,
+};
+Duo(game);
+})();
+</script>
+</body>
+</html>
