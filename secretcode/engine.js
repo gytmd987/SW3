@@ -1,5 +1,6 @@
 /* Secret Code rules engine (shared by the page and the tests).
-   26 cards sit in spots A–Z. Each card has a number 1–26, a shape and a color.
+   26 cards A–Z; the letter and the number go together (A = 1 … Z = 26). Each card also has
+   a shape and a color, which are shuffled every puzzle.
    A puzzle is a hidden set of 4 cards plus 5–6 clues that only that set satisfies. */
 (function (root) {
 "use strict";
@@ -7,7 +8,6 @@ const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const SHAPES = ["별", "원", "세모", "네모"];
 const COLORS = ["빨강", "파랑", "노랑", "초록"];
 const CNAME = ["빨간", "파란", "노란", "초록"];          // "빨간 카드"처럼 꾸밀 때
-const VOWELS = new Set([0, 4, 8, 14, 20]);              // A E I O U
 const josaI = w => { const c = w.charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c < 11172 && c % 28 ? "이" : "가"; };
 
 // every 4-card set as spot indices (14,950 of them)
@@ -15,57 +15,46 @@ const SETS = [];
 for (let a = 0; a < 26; a++) for (let b = a + 1; b < 26; b++) for (let c = b + 1; c < 26; c++) for (let d = c + 1; d < 26; d++) SETS.push([a, b, c, d]);
 
 function makeCards(rnd) {
-  const nums = Array.from({ length: 26 }, (_, i) => i + 1);
-  for (let i = 25; i > 0; i--) { const j = rnd(i + 1); [nums[i], nums[j]] = [nums[j], nums[i]]; }
-  // 문양과 색은 거의 고르게 (6~7장씩), 같은 문양·색 짝도 고루 섞이게
+  // 숫자는 알파벳 순서 그대로 (A=1 … Z=26). 문양과 색만 거의 고르게 (6~7장씩) 섞어요
   const pairs = [];
   for (let k = 0; k < 26; k++) pairs.push([k % 4, Math.floor(k / 4 + k) % 4]);
   for (let i = 25; i > 0; i--) { const j = rnd(i + 1); [pairs[i], pairs[j]] = [pairs[j], pairs[i]]; }
-  return nums.map((n, i) => ({ n, s: pairs[i][0], c: pairs[i][1] }));
+  return pairs.map(([s, c], i) => ({ n: i + 1, s, c }));
 }
 
 /* 조합마다 필요한 값(합, 색·문양 개수 등)을 미리 계산해 두면 단서 검사가 아주 빨라요 */
 function features(cards, sp) {
   const cs = sp.map(i => cards[i]), ns = cs.map(c => c.n).sort((x, y) => x - y);
   const col = [0, 0, 0, 0], shp = [0, 0, 0, 0];
-  let combo = 0, same = false, red = 0;
-  cs.forEach(c => { col[c.c]++; shp[c.s]++; const bit = 1 << (c.c * 4 + c.s); if (combo & bit) same = true; combo |= bit; if (c.c === 0) red += c.n; });
+  let combo = 0;
+  cs.forEach(c => { col[c.c]++; shp[c.s]++; combo |= 1 << (c.c * 4 + c.s); });
   return {
-    sum: ns[0] + ns[1] + ns[2] + ns[3], min: ns[0], max: ns[3], col, shp, combo, same, red,
+    sum: ns[0] + ns[1] + ns[2] + ns[3], min: ns[0], max: ns[3], col, shp, combo,
     ck: col.filter(Boolean).length, sk: shp.filter(Boolean).length,
-    odd: ns.filter(v => v % 2).length, tens: ns.filter(v => v >= 10 && v <= 19).length,
+    odd: ns.filter(v => v % 2).length, low: ns.filter(v => v <= 13).length,
     consec: ns[1] - ns[0] === 1 || ns[2] - ns[1] === 1 || ns[3] - ns[2] === 1,
-    vow: sp.filter(i => VOWELS.has(i)).length, half: sp.filter(i => i < 13).length,
   };
 }
-/* clue kinds: each is a predicate over a set's features, built so that it is true for the answer */
+/* 단서 종류: 고른 4장에 대한 말. 정답에 맞게 만들어요 */
 function cluesFor(A, hard, rnd) {
   const out = [], add = (t, f, w = 1) => out.push({ t, f, w });
+  // 숫자 합
   if (!hard) add(`네 카드의 숫자 합은 ${A.sum}이다`, F => F.sum === A.sum, 2);
   const lo = A.sum - 3 - rnd(5), hi = A.sum + 3 + rnd(5);
   add(`네 카드의 숫자 합은 ${lo} 이상 ${hi} 이하다`, F => F.sum >= lo && F.sum <= hi);
-  add(`네 카드의 숫자 합은 ${A.sum % 2 ? "홀수" : "짝수"}다`, F => F.sum % 2 === A.sum % 2);
-  COLORS.forEach((_, k) => {
-    const m = A.col[k];
-    add(m ? `${CNAME[k]} 카드는 정확히 ${m}장이다` : `${CNAME[k]} 카드는 한 장도 없다`, F => F.col[k] === m);
-    if (m >= 1) add(`${CNAME[k]} 카드가 적어도 ${m}장 있다`, F => F.col[k] >= m, .6);
-  });
-  SHAPES.forEach((nm, k) => { const m = A.shp[k]; add(m ? `${nm} 카드는 정확히 ${m}장이다` : `${nm} 카드는 한 장도 없다`, F => F.shp[k] === m); });
-  add(`색은 모두 ${A.ck}가지다`, F => F.ck === A.ck);
-  add(`문양은 모두 ${A.sk}가지다`, F => F.sk === A.sk);
+  // 색·문양 장수
+  COLORS.forEach((_, k) => { const m = A.col[k]; add(m ? `${CNAME[k]} 카드는 ${m}장이다` : `${CNAME[k]} 카드는 없다`, F => F.col[k] === m); });
+  SHAPES.forEach((nm, k) => { const m = A.shp[k]; add(m ? `${nm} 카드는 ${m}장이다` : `${nm} 카드는 없다`, F => F.shp[k] === m); });
+  add(A.ck === 4 ? "네 카드의 색이 모두 다르다" : `색은 ${A.ck}가지다`, F => F.ck === A.ck);
+  add(A.sk === 4 ? "네 카드의 문양이 모두 다르다" : `문양은 ${A.sk}가지다`, F => F.sk === A.sk);
   for (let v = 0; v < 16; v++) if (A.combo & (1 << v)) { const k = v >> 2, s = v & 3; add(`${CNAME[k]} ${SHAPES[s]} 카드가 있다`, F => !!(F.combo & (1 << v)), .8); }
-  add(A.same ? "색과 문양이 모두 같은 카드 두 장이 있다" : "색과 문양이 모두 같은 카드는 없다", F => F.same === A.same, .7);
-  add(A.odd ? `홀수 카드는 ${A.odd}장이다` : "모두 짝수다", F => F.odd === A.odd);
-  const big = 6 + rnd(6), small = 15 + rnd(8);
+  // 숫자·알파벳
+  add(A.odd === 0 ? "모두 짝수다" : A.odd === 4 ? "모두 홀수다" : `홀수는 ${A.odd}장이다`, F => F.odd === A.odd);
+  const big = 6 + rnd(6), small = 16 + rnd(6);
   add(A.min <= big ? `가장 작은 숫자는 ${big} 이하다` : `가장 작은 숫자는 ${big}보다 크다`, F => (F.min <= big) === (A.min <= big));
   add(A.max >= small ? `가장 큰 숫자는 ${small} 이상이다` : `가장 큰 숫자는 ${small}보다 작다`, F => (F.max >= small) === (A.max >= small));
-  const gap = A.max - A.min;
-  add(`가장 큰 숫자와 가장 작은 숫자의 차는 ${gap}이다`, F => F.max - F.min === gap, hard ? .7 : 1.2);
-  add(A.consec ? "1 차이 나는 두 숫자가 있다" : "1 차이 나는 숫자는 없다", F => F.consec === A.consec);
-  add(`10~19인 카드는 ${A.tens}장이다`, F => F.tens === A.tens);
-  add(A.vow ? `모음 자리(A·E·I·O·U) 카드가 ${A.vow}장 있다` : "모음 자리(A·E·I·O·U) 카드는 없다", F => F.vow === A.vow, .8);
-  add(`A~M 자리 카드는 ${A.half}장이다`, F => F.half === A.half);
-  if (A.col[0]) add(`${CNAME[0]} 카드 숫자의 합은 ${A.red}이다`, F => F.red === A.red, .7);
+  add(A.consec ? "알파벳이 바로 이어지는 두 장이 있다 (예: C와 D)" : "알파벳이 바로 이어지는 카드는 없다", F => F.consec === A.consec, .8);
+  add(A.low ? `A~M(1~13) 카드는 ${A.low}장이다` : "모두 N~Z(14~26) 카드다", F => F.low === A.low);
   return out;
 }
 // 단서를 골라 답이 딱 하나 남게, 군더더기 단서는 빼고
