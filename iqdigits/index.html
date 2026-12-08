@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gowun+Dodum&family=IBM+Plex+Mono:wght@600;700&display=swap">
-<link rel="stylesheet" href="../shared/duo.css?v=1bd324e">
+<link rel="stylesheet" href="../shared/duo.css?v=9061fea">
 <style>
 /* Layout: the black LCD-style tray fills the width; the digit pieces you still have to place sit below it, then rotate / undo buttons. */
 :root {
@@ -36,10 +36,12 @@ body { background-color: var(--bg); background-image: radial-gradient(110% 70% a
 .iq-top .done { color: var(--ok); }
 .iq-top .timer { font-family: var(--f-mono); color: var(--accent); }
 .iq-board { display: block; width: 100%; max-width: 520px; margin: 0 auto; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
-.iq-board .tray { fill: #16181c; stroke: #2b2f36; stroke-width: 1.2; }
-.iq-board .slot { fill: #1c1f24; stroke: #33373f; stroke-width: .45; }
-.iq-board .hole { fill: #0b0c0e; stroke: #4a505b; stroke-width: .7; }
-.iq-board .cellbg { fill: #191b20; }
+.iq-board .tray { fill: #0c0d10; stroke: #2b2f36; stroke-width: 1.2; }
+.iq-board .slot { fill: #08090b; stroke: #2a2e35; stroke-width: .35; }
+.iq-board .hole { fill: #0b0c0e; stroke: #3d434d; stroke-width: .5; }
+.iq-board .cellbg { fill: #2b3038; stroke: #6b7381; stroke-width: .55; }
+.iq-board .bar.fixed { stroke: #fff; stroke-width: .75; }
+.iq-board .hatch { pointer-events: none; }
 .iq-board .cellhit { fill: transparent; cursor: pointer; }
 .iq-board .cellhit.can:hover + .hole, .iq-board .hole.can { stroke: rgba(57, 198, 232, .55); stroke-width: .9; }
 .iq-board .bar { cursor: pointer; }
@@ -71,9 +73,9 @@ body { background-color: var(--bg); background-image: radial-gradient(110% 70% a
 <body>
 <div class="duo" id="app"></div>
 <div id="layer"></div>
-<script src="../shared/duo.js?v=1bd324e"></script>
-<script src="bank.js?v=1bd324e"></script>
-<script src="engine.js?v=1bd324e"></script>
+<script src="../shared/duo.js?v=9061fea"></script>
+<script src="bank.js?v=9061fea"></script>
+<script src="engine.js?v=9061fea"></script>
 <script>
 (() => {
 "use strict";
@@ -112,12 +114,14 @@ function pieceSVG(d, k, size = 40) {
 // 판 그리기. owner[e] = 숫자 또는 -1, o: { fixed:Set, play, ghost:{d,edges}, state:{r*5+c: "ok"|"bad"} }
 function boardSVG(owner, sums, o) {
   const W = 5 * U + 2 * M, H = 4 * U + 2 * M;
-  let s = `<rect class="tray" x=".6" y=".6" width="${W - 1.2}" height="${H - 1.2}" rx="7"/>`;
+  // 시작 숫자(처음부터 박혀 있는 조각)는 흰 테두리와 빗금으로 구분해요
+  let s = `<defs><pattern id="iq-hatch" width="1.6" height="1.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width=".7" height="1.6" fill="rgba(255,255,255,.45)"/></pattern></defs>
+    <rect class="tray" x=".6" y=".6" width="${W - 1.2}" height="${H - 1.2}" rx="7"/>`;
   for (let e = 0; e < E.NE; e++) s += bar(e, "#2a2e35", "slot");
   for (let r = 0; r < 4; r++) for (let c = 0; c < 5; c++) {
     const x = M + c * U + U * .26, y = M + r * U + U * .26, w = U * .48;
     const sm = sums.find(q => q.r === r && q.c === c);
-    s += `<rect class="cellbg" x="${M + c * U + 2.4}" y="${M + r * U + 2.4}" width="${U - 4.8}" height="${U - 4.8}" rx="2" pointer-events="none"/>`;
+    s += `<rect class="cellbg" x="${M + c * U + 2.3}" y="${M + r * U + 2.3}" width="${U - 4.6}" height="${U - 4.6}" rx="2.2" pointer-events="none"/>`;
     s += `<rect class="${sm ? "sumbox" : "hole"}" x="${x}" y="${y}" width="${w}" height="${w}" rx="1.4" pointer-events="none"/>`;
     if (sm) {
       s += `<g class="${(o.state && o.state[r * 5 + c]) || ""}"><text class="sumn" x="${x + w / 2}" y="${y + w / 2 + .3}" font-size="${sm.sum >= 10 ? 5.2 : 6.6}" pointer-events="none">${sm.sum}</text>`;
@@ -138,7 +142,7 @@ function boardSVG(owner, sums, o) {
   for (let e = 0; e < E.NE; e++) {
     const d = owner[e]; if (d < 0) continue;
     const fx = o.fixed.has(d);
-    s += bar(e, COLOR[d], fx ? "fixed" : "", !fx && o.play ? `data-a="lift" data-d="${d}"` : "") + shine(e);
+    s += bar(e, COLOR[d], fx ? "fixed" : "", !fx && o.play ? `data-a="lift" data-d="${d}"` : "") + (fx ? bar(e, "url(#iq-hatch)", "hatch") : shine(e));
   }
   // 숫자 표시: 조각 가운데에서 가장 가까운 막대 위에 동그라미로. 시작 숫자는 흰 동그라미.
   for (let d = 0; d <= 9; d++) {
