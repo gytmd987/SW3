@@ -37,17 +37,19 @@ body { background-color: var(--bg); background-image: radial-gradient(110% 70% a
 .iq-top .done { color: var(--ok); }
 .iq-top .timer { font-family: var(--f-mono); color: var(--accent); }
 .iq-board { display: block; width: 100%; max-width: 520px; margin: 0 auto; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
-.iq-board .tray { fill: #0c0d10; stroke: #2b2f36; stroke-width: 1.2; }
-.iq-board .slot { fill: #08090b; stroke: #2a2e35; stroke-width: .35; }
-.iq-board .hole { fill: #0b0c0e; stroke: #59606c; stroke-width: .6; }
-.iq-board .cellbg { fill: #2b3038; stroke: #b8c0cc; stroke-width: .9; }
-.iq-board .bar.fixed { stroke: #fff; stroke-width: .75; }
+/* 전광판(LCD) 느낌: 검은 판, 꺼진 세그먼트는 아주 어둡게, 놓인 숫자는 빛나게 */
+.iq-board .tray { fill: #07080a; stroke: #262a31; stroke-width: 1.2; }
+.iq-board .slot { fill: #15181d; }
+.iq-board .hole { fill: #030304; }
+.iq-board .cellbg { fill: #0e1014; stroke: #4c5566; stroke-width: .85; }
+.iq-board .lit { filter: url(#iq-glow); }
+.iq-board .bar.fixed { stroke: #fff; stroke-width: .5; }
 .iq-board .hatch { pointer-events: none; }
 .iq-board .cellhit { fill: transparent; cursor: pointer; }
 .iq-board .cellhit.can:hover + .hole, .iq-board .hole.can { stroke: rgba(57, 198, 232, .55); stroke-width: .9; }
 .iq-board .bar { cursor: pointer; }
 .iq-board .bar.fixed { cursor: default; }
-.iq-board .shine { fill: rgba(255, 255, 255, .28); pointer-events: none; }
+.iq-board .shine { fill: rgba(255, 255, 255, .22); pointer-events: none; }
 .iq-board .badge circle { stroke-width: .7; }
 .iq-board .badge text { font-family: var(--f-mono); font-weight: 700; text-anchor: middle; dominant-baseline: central; font-size: 3.6px; }
 .iq-board .sumbox { fill: #050506; }
@@ -57,7 +59,7 @@ body { background-color: var(--bg); background-image: radial-gradient(110% 70% a
 .iq-board .bad .sumn { fill: var(--danger); } .iq-board .bad .summark { stroke: var(--danger); }
 .iq-board .ghost { opacity: .4; pointer-events: none; }
 .iq-tray { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
-.iq-pc { position: relative; aspect-ratio: 1; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); padding: 6px; display: grid; place-items: center; }
+.iq-pc { position: relative; aspect-ratio: 1; border-radius: 12px; border: 1px solid #2a2f38; background: #0b0c0f; padding: 6px; display: grid; place-items: center; }
 .iq-pc svg { width: 100%; height: 100%; }
 .iq-pc[aria-pressed=true] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
 .iq-pc.used { opacity: .22; }
@@ -113,15 +115,16 @@ const placeIndex = (es, d) => { const key = es.slice().sort((a, b) => a - b).joi
 function pieceSVG(d, k, size = 40) {
   const pts = ROTS[d][k], w = Math.max(...pts.map(p => p[0])) + 1, h = Math.max(...pts.map(p => p[1])) + 1, s = size / Math.max(w, h, 3);
   const ox = (size - w * s) / 2, oy = (size - h * s) / 2;
-  return `<svg viewBox="0 0 ${size} ${size}">${pts.map(([x, y]) => { const L = s * 1.5, T = s * .55, cx = ox + x * s + s / 2, cy = oy + y * s + s / 2; return y % 2 === 0 ? `<rect x="${cx - L / 2}" y="${cy - T / 2}" width="${L}" height="${T}" rx="${T / 2}" fill="${COLOR[d]}"/>` : `<rect x="${cx - T / 2}" y="${cy - L / 2}" width="${T}" height="${L}" rx="${T / 2}" fill="${COLOR[d]}"/>`; }).join("")}</svg>`;
+  return `<svg viewBox="0 0 ${size} ${size}" style="filter:drop-shadow(0 0 2px ${COLOR[d]}99)">${pts.map(([x, y]) => { const L = s * 1.5, T = s * .55, cx = ox + x * s + s / 2, cy = oy + y * s + s / 2; return y % 2 === 0 ? `<rect x="${cx - L / 2}" y="${cy - T / 2}" width="${L}" height="${T}" rx="${T / 2}" fill="${COLOR[d]}"/>` : `<rect x="${cx - T / 2}" y="${cy - L / 2}" width="${T}" height="${L}" rx="${T / 2}" fill="${COLOR[d]}"/>`; }).join("")}</svg>`;
 }
 // 판 그리기. owner[e] = 숫자 또는 -1, o: { fixed:Set, play, ghost:{d,edges}, state:{r*5+c: "ok"|"bad"} }
 function boardSVG(owner, sums, o) {
   const W = 5 * U + 2 * M, H = 4 * U + 2 * M;
   // 시작 숫자(처음부터 박혀 있는 조각)는 흰 테두리와 빗금으로 구분해요
-  let s = `<defs><pattern id="iq-hatch" width="1.6" height="1.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width=".7" height="1.6" fill="rgba(255,255,255,.45)"/></pattern></defs>
+  let s = `<defs><pattern id="iq-hatch" width="1.6" height="1.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width=".7" height="1.6" fill="rgba(0,0,0,.38)"/></pattern>
+    <filter id="iq-glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation=".8" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
     <rect class="tray" x=".6" y=".6" width="${W - 1.2}" height="${H - 1.2}" rx="7"/>`;
-  for (let e = 0; e < E.NE; e++) s += bar(e, "#2a2e35", "slot");
+  for (let e = 0; e < E.NE; e++) s += bar(e, "#15181d", "slot");
   for (let r = 0; r < 4; r++) for (let c = 0; c < 5; c++) {
     const x = M + c * U + U * .26, y = M + r * U + U * .26, w = U * .48;
     const sm = sums.find(q => q.r === r && q.c === c);
@@ -143,12 +146,14 @@ function boardSVG(owner, sums, o) {
   }
   if (o.play) s += `<rect class="cellhit" x="0" y="0" width="${W}" height="${H}" data-a="board"/>`;   // 누른 자리에 가장 가깝게 놓아요
   if (o.ghost) o.ghost.edges.forEach(e => { s += bar(e, COLOR[o.ghost.d], "ghost"); });
+  s += `<g class="lit">`;
   for (let e = 0; e < E.NE; e++) {
     const d = owner[e]; if (d < 0) continue;
     const fx = o.fixed.has(d);
     s += fx ? bar(e, COLOR[d], "fixed") + bar(e, "url(#iq-hatch)", "hatch")
       : bar(e, COLOR[d], "", o.play ? `data-a="lift" data-d="${d}"` : "", deep(COLOR[d])) + shine(e);
   }
+  s += `</g>`;
   // 숫자 표시: 조각 가운데에서 가장 가까운 막대 위에 동그라미로. 시작 숫자는 흰 동그라미.
   for (let d = 0; d <= 9; d++) {
     const es = []; for (let e = 0; e < E.NE; e++) if (owner[e] === d) es.push(e);
