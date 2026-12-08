@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>대칭 퍼즐</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gowun+Dodum&family=IBM+Plex+Mono:wght@600;700&display=swap">
+<link rel="stylesheet" href="../shared/duo.css?v=55fdfa0">
+<style>
+/* Layout: a dark slate table with a faint grid fills the width; pieces lie scattered on it; status chips per colour sit above, turn / reset buttons below. */
+:root {
+  color-scheme: dark;
+  --bg: #121318;
+  --panel: rgba(230, 230, 255, .06);
+  --line: rgba(220, 220, 255, .16);
+  --fg: #eff0f6;
+  --muted: #9ea1b3;
+  --accent: #f1c75b;
+  --accent-fg: #241b05;
+  --danger: #ff6b6b;
+  --ok: #8fe0a0;
+  --sheet: #1b1d24;
+  --scrim: rgba(3, 3, 8, .7);
+  --f-display: "Black Han Sans", "Gowun Dodum", sans-serif;
+  --f-body: "Gowun Dodum", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+body { background-color: var(--bg); background-image: radial-gradient(110% 70% at 50% 0%, #22243a, var(--bg)); background-attachment: fixed; }
+.duo-title { color: var(--accent); font-weight: 400; }
+.mark-sy { width: 120px; height: 96px; }
+.sy-top { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 13px; color: var(--muted); }
+.sy-top b { color: var(--fg); font-family: var(--f-mono); font-size: 15px; }
+.sy-top .me b { color: var(--accent); }
+.sy-top .done { color: var(--ok); }
+.sy-top .timer { font-family: var(--f-mono); color: var(--accent); }
+.sy-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.sy-chip { font-size: 12.5px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.sy-chip i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.sy-chip.ok { border-color: var(--ok); color: var(--ok); }
+.sy-chip.bad { border-color: var(--danger); color: var(--danger); }
+.sy-board { display: block; width: 100%; max-width: 480px; margin: 0 auto; border-radius: 14px; background: #1a1c24; box-shadow: inset 0 0 0 1px rgba(255,255,255,.06), 0 12px 26px rgba(0,0,0,.45); touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.sy-board .grid { stroke: rgba(255, 255, 255, .06); stroke-width: .03; }
+.sy-board .dot { fill: rgba(255, 255, 255, .14); }
+.sy-board .pc { cursor: grab; }
+.sy-board .pc.drag { cursor: grabbing; filter: drop-shadow(0 .25px .4px rgba(0,0,0,.6)); }
+.sy-board .pc.sel .edge { stroke: #fff; stroke-width: .09; }
+.sy-board .edge { stroke: rgba(0, 0, 0, .55); stroke-width: .06; stroke-linecap: round; }
+.sy-board .pc.over .tri { opacity: .55; }
+.sy-board .pc.over .edge { stroke: var(--danger); stroke-width: .1; }
+.sy-board .axis { stroke: var(--accent); stroke-width: .09; stroke-dasharray: .3 .2; stroke-linecap: round; }
+.sy-say { margin: 0; text-align: center; font-size: 14px; min-height: 1.5em; text-wrap: balance; }
+.sy-say em { font-style: normal; color: var(--accent); }
+.sy-acts { display: flex; gap: 8px; }
+.sy-acts .duo-btn { flex: 1; }
+.rule-demo { width: 220px; }
+</style>
+</head>
+<body>
+<div class="duo" id="app"></div>
+<div id="layer"></div>
+<script src="../shared/duo.js?v=55fdfa0"></script>
+<script src="engine.js?v=55fdfa0"></script>
+<script>
+(() => {
+"use strict";
+const { esc, rnd, store } = DuoUtil;
+const E = window.SYE;
+const PAL = [["#3d8bfd", "#62a8ff", "#2a6fd6", "#8cc0ff"], ["#f0883e", "#f6a65c", "#d96b26", "#ffc38a"]];
+const GNAME = ["파랑", "주황"];
+const secs = ms => Math.round(ms / 1000);
+// 세모 한 개의 꼭짓점 (칸 좌표)
+function triPts([x, y, q]) {
+  const C = [x + .5, y + .5], P = [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]];
+  return [P[q], P[(q + 1) % 4], C];
+}
+// 조각 그리기: 세모를 칠하고, 같은 조각끼리 맞닿지 않은 변만 테두리로
+function pieceSVG(tris, fill) {
+  const set = new Set(tris.map(t => E.key(...t)));
+  let s = "";
+  // 세모 사이에 가는 틈이 보이지 않게 같은 색 테두리를 살짝 둘러요
+  tris.forEach(t => { s += `<polygon class="tri" points="${triPts(t).map(p => p.join(",")).join(" ")}" fill="${fill}" stroke="${fill}" stroke-width=".03" stroke-linejoin="round"/>`; });
+  tris.forEach(t => {
+    const [a, b, c] = triPts(t), [x, y, q] = t;
+    const out = q === 0 ? [x, y - 1, 2] : q === 1 ? [x + 1, y, 3] : q === 2 ? [x, y + 1, 0] : [x - 1, y, 1];
+    if (!set.has(E.key(...out))) s += `<line class="edge" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}"/>`;
+    if (!set.has(E.key(x, y, (q + 1) % 4))) s += `<line class="edge" x1="${b[0]}" y1="${b[1]}" x2="${c[0]}" y2="${c[1]}"/>`;
+    if (!set.has(E.key(x, y, (q + 3) % 4))) s += `<line class="edge" x1="${a[0]}" y1="${a[1]}" x2="${c[0]}" y2="${c[1]}"/>`;
+  });
+  return s;
+}
+// 거울선을 도형 주변 길이로 그려요
+function axisSVG(line, tris) {
+  const xs = tris.flatMap(t => [t[0], t[0] + 1]), ys = tris.flatMap(t => [t[1], t[1] + 1]);
+  const x0 = Math.min(...xs) - .6, x1 = Math.max(...xs) + .6, y0 = Math.min(...ys) - .6, y1 = Math.max(...ys) + .6;
+  let p;
+  if (line.type === "v") p = [[line.v / 2, y0], [line.v / 2, y1]];
+  else if (line.type === "h") p = [[x0, line.v / 2], [x1, line.v / 2]];
+  else if (line.type === "d") p = [[x0, x0 + line.v], [x1, x1 + line.v]];
+  else p = [[x0, line.v - x0], [x1, line.v - x1]];
+  return `<line class="axis" x1="${p[0][0]}" y1="${p[0][1]}" x2="${p[1][0]}" y2="${p[1][1]}"/>`;
+}
+const MARK = `<svg class="mark-sy" viewBox="0 0 120 96" aria-hidden="true"><rect x="4" y="4" width="112" height="88" rx="14" fill="#1a1c24"/><path d="M60 14 L84 38 L84 62 L72 80 L48 80 L36 62 L36 38 Z" fill="#3d8bfd"/><path d="M60 14 L60 80 L48 80 L36 62 L36 38 Z" fill="#62a8ff"/><path d="M36 38 L60 38 L60 62 L36 62Z" fill="#2a6fd6"/><line x1="60" y1="8" x2="60" y2="88" stroke="#f1c75b" stroke-width="2.5" stroke-dasharray="5 3"/></svg>`;
+
+const game = {
+  id: "symmetry",
+  title: "대칭 퍼즐",
+  mark: MARK,
+  tagline: "흩어진 조각들을 옮기고 돌려서 거울처럼 좌우가 똑같은 도형 하나를 만드세요. 뒤집기는 안 돼요.",
+  solo: true,
+  players: [2, 3, 4],
+  options: [
+    { id: "level", label: "난이도", def: "normal", choices: [{ v: "easy", label: "쉬움 (조각 3개, 작은 도형)" }, { v: "normal", label: "보통 (조각 3개)" }, { v: "hard", label: "어려움 (조각 4개, 구멍)" }, { v: "double", label: "두 색 (색마다 대칭 하나씩)" }] },
+    { id: "rounds", label: "판 수", def: 3, choices: [{ v: 1, label: "1판" }, { v: 3, label: "3판" }, { v: 5, label: "5판" }] },
+  ],
+  setup(players, opts, env) { return E.setup(players, rnd, Object.assign({}, opts, { solo: !!(env && env.solo) })); },
+  apply(g, seat, a, env) { return E.apply(g, seat, a, env.names, rnd); },
+  holdRender() { return !!drag; },
+  result(g, ctx) {
+    if (!g.over || g.phase !== "scored") return null;
+    const N = ctx.names, seats = g.score.map((_, s) => s);
+    if (g.solo) return { title: "연습 끝!", html: `<table class="duo-table"><tbody>${g.history.map(h => `<tr><td>${h.round}번째 퍼즐</td><td class="num">${h.p[0].done != null ? secs(h.p[0].done) + "초" : "포기"}</td></tr>`).join("")}</tbody></table>` };
+    const best = Math.max(...g.score), top = seats.filter(s => g.score[s] === best);
+    return { title: top.length > 1 ? `무승부! (${top.map(s => esc(N[s])).join(", ")})` : `${esc(N[top[0]])} 님 승리!`,
+      html: `<table class="duo-table"><thead><tr><th>판</th>${seats.map(s => `<th>${esc(N[s])}</th>`).join("")}</tr></thead><tbody>
+      ${g.history.map(h => `<tr><td>${h.round}</td>${seats.map(s => `<td class="num">${h.p[s].done != null ? secs(h.p[s].done) + "초" : "—"}${h.award[s] ? ` (+${h.award[s]})` : ""}</td>`).join("")}</tr>`).join("")}
+      <tr><td><b>점수</b></td>${seats.map(s => `<td class="num"><b>${g.score[s]}</b></td>`).join("")}</tr></tbody></table>` };
+  },
+  render(ctx) {
+    const g = ctx.g, N = ctx.names, ui = ctx.ui;
+    const me = ctx.me < 0 ? 0 : ctx.me, spect = ctx.me < 0, P = g.p[me];
+    const seats = g.score.map((_, s) => s), ops = seats.filter(s => s !== me);
+    if (ui.rid !== g.rid) {
+      const saved = store.get("symmetry-board", null);
+      ui.rid = g.rid; ui.sel = null; ui.hist = [];
+      if (saved && saved.rid === g.rid) { ui.pos = saved.pos; ui.t0 = saved.t0; } else { ui.pos = g.start.map(p => Object.assign({}, p)); ui.t0 = Date.now(); }
+    }
+    const solving = !spect && g.phase === "solving" && P.done == null && !P.out;
+    const st = E.check(g.pieces, g.group, ui.pos);
+    const [BW, BH] = g.board;
+    let s = "";
+    for (let x = 0; x <= BW; x++) s += `<line class="grid" x1="${x}" y1="0" x2="${x}" y2="${BH}"/>`;
+    for (let y = 0; y <= BH; y++) s += `<line class="grid" x1="0" y1="${y}" x2="${BW}" y2="${y}"/>`;
+    const showAns = !spect && P.done == null && (P.out || g.phase === "scored");
+    const showPos = showAns && g.sol ? g.sol : ui.pos;   // 포기했으면 조각을 정답 자리에 보여 줘요
+    {
+      g.pieces.forEach((tris, i) => {
+        const p = showPos[i], local = E.rotate(tris, p.rot), gi = g.group[i];
+        s += `<g class="pc ${ui.sel === i ? "sel" : ""} ${st.overlap.includes(i) ? "over" : ""}" data-pc="${i}" transform="translate(${p.x} ${p.y})">${pieceSVG(local, PAL[gi][i % 4])}</g>`;
+      });
+      const shown = showPos === ui.pos ? st : E.check(g.pieces, g.group, showPos);
+      shown.groups.forEach((gr, gi) => { if (gr.line) { const tris = g.pieces.flatMap((t, i) => (g.group[i] === gi ? E.place(t, showPos[i].rot, showPos[i].x, showPos[i].y) : [])); s += axisSVG(gr.line, tris); } });
+    }
+    const board = `<svg class="sy-board" id="sy-board" viewBox="-.2 -.2 ${BW + .4} ${BH + .4}" role="img" aria-label="대칭 퍼즐 판">${s}</svg>`;
+
+    const stat = x => { const q = g.p[x]; return g.phase !== "solving" ? "" : q.done != null ? ` <span class="done">${secs(q.done)}초 완성</span>` : q.out ? " 포기" : " 푸는 중"; };
+    const top = `<div class="sy-top"><span>${g.round}/${g.rounds}번째</span>
+      ${g.solo ? `<span class="me">연습</span>` : [me, ...ops].map(x => `<span class="${x === me ? "me" : ""}">${x === me ? "나" : esc(N[x])} <b>${g.score[x]}</b>${stat(x)}</span>`).join("")}
+      ${solving ? `<span class="timer" id="sy-timer"></span>` : ""}</div>`;
+    const chips = solving ? `<div class="sy-chips">${st.groups.map((gr, gi) => `<span class="sy-chip ${gr.solved ? "ok" : gr.overlap ? "bad" : ""}"><i style="background:${PAL[gi][0]}"></i>${st.groups.length > 1 ? GNAME[gi] + " " : ""}${gr.solved ? "대칭 완성!" : gr.overlap ? "조각이 겹쳐요" : `이어진 조각 ${gr.joined}/${gr.total}`}</span>`).join("")}</div>` : "";
+
+    let body = "";
+    if (solving) {
+      body = `<p class="sy-say">${ui.sel != null ? "고른 조각을 <em>끌어서</em> 옮기거나, <em>톡</em> 눌러 90° 돌리세요." : "조각을 끌어서 옮기고, 톡 누르면 돌아가요. 변끼리 딱 맞대야 이어져요."}</p>
+        <div class="sy-acts"><button class="duo-btn" data-a="turnL" ${ui.sel == null ? "disabled" : ""}><b>↺ 돌리기</b><span>반시계 90°</span></button>
+          <button class="duo-btn" data-a="turnR" ${ui.sel == null ? "disabled" : ""}><b>↻ 돌리기</b><span>시계 90°</span></button>
+          <button class="duo-btn" data-a="undo" ${ui.hist.length ? "" : "disabled"}><b>되돌리기</b><span>방금 한 것</span></button></div>
+        <div class="sy-acts"><button class="duo-btn" data-a="reset"><b>${ui.resetArm ? "정말 처음으로?" : "처음 배치로"}</b><span>조각을 처음 자리로</span></button>
+          <button class="duo-btn warn" data-a="giveup"><b>${ui.giveArm ? "정말 포기?" : "포기"}</b><span>정답 도형을 보여 줘요</span></button></div>`;
+    } else if (g.phase === "scored") {
+      const h = g.history[g.history.length - 1];
+      body = `<div class="duo-panel"><h2>${h.round}번째 퍼즐 결과</h2>
+        ${g.solo ? `<p class="duo-note">${h.p[0].done != null ? `${secs(h.p[0].done)}초 만에 완성했어요.` : "판에 보이는 게 정답 도형 중 하나예요."}</p>` : `<table class="duo-table"><tbody>${seats.map(x => `<tr><td>${esc(N[x])}</td><td class="num">${h.p[x].done != null ? secs(h.p[x].done) + "초" : "못 했어요"}</td><td class="num">${h.award[x] ? "+" + h.award[x] : ""}</td></tr>`).join("")}</tbody></table>`}
+        ${g.over || spect ? "" : `<div class="duo-row"><button class="duo-btn primary" data-a="next"><b>다음 퍼즐</b><span>${g.solo ? "새 문제" : "누르면 모두 바로 시작해요"}</span></button></div>`}</div>`;
+    } else if (!spect) {
+      const wait = ops.filter(x => g.p[x].done == null && !g.p[x].out).map(x => esc(N[x])).join(", ");
+      body = `<p class="sy-say">${P.done != null ? `<em>대칭 완성!</em> ${secs(P.done)}초 걸렸어요.` : "이번 퍼즐은 포기했어요. 판에 보이는 게 정답 도형이에요."} ${wait} 님을 기다리는 중…</p>`;
+    } else body = `<p class="sy-say">다른 사람들이 푸는 중이에요</p>`;
+    return top + chips + board + body;
+  },
+  mounted(root, ctx) {
+    clearInterval(game._tick);
+    const el = document.getElementById("sy-timer");
+    if (el) { const t0 = ctx.ui.t0, paint = () => { const s = Math.floor((Date.now() - t0) / 1000); el.textContent = `⏱ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }; paint(); game._tick = setInterval(paint, 1000); }
+    const svg = document.getElementById("sy-board");
+    if (svg && !svg._wired) { svg._wired = true; svg.addEventListener("pointerdown", ev => startDrag(ev, ctx)); svg.addEventListener("touchstart", ev => { if (ev.target.closest(".pc")) ev.preventDefault(); }, { passive: false }); }
+  },
+  onClick(el, ctx) {
+    const g = ctx.g, ui = ctx.ui, a = el.dataset.a, me = ctx.me;
+    if (a === "next") { ctx.act({ type: "next" }); return; }
+    if (me < 0 || g.phase !== "solving" || g.p[me].done != null || g.p[me].out) return;
+    if (a === "turnL" || a === "turnR") { if (ui.sel != null) turn(ctx, ui.sel, a === "turnR" ? 1 : 3); return; }
+    if (a === "undo") { const h = ui.hist.pop(); if (h) { ui.pos[h.i] = h.p; saveAndCheck(ctx); } return; }
+    if (a === "reset") {
+      if (!ui.resetArm) { ui.resetArm = true; ctx.rerender(); setTimeout(() => { ui.resetArm = false; ctx.rerender(); }, 3000); return; }
+      ui.resetArm = false; ui.pos = g.start.map(p => Object.assign({}, p)); ui.hist = []; saveAndCheck(ctx); return;
+    }
+    if (a === "giveup") {
+      if (!ui.giveArm) { ui.giveArm = true; ctx.rerender(); setTimeout(() => { ui.giveArm = false; ctx.rerender(); }, 3000); return; }
+      ui.giveArm = false; ctx.act({ type: "giveup" });
+    }
+  },
+  changed(prev, g, ctx) {
+    if (g.round > prev.round) ctx.toast(`${g.round}번째 퍼즐 시작!`);
+    else if (g.order.length > prev.order.length && g.order[g.order.length - 1] !== ctx.me) ctx.toast(`${ctx.names[g.order[g.order.length - 1]]} 님이 완성했어요!`);
+  },
+  rules: `
+  <p>데블스 플랜 3 유배지 매치의 '대칭 퍼즐'을 바탕으로 만든 게임이에요. 혼자 연습하거나 2~4명이 같은 문제를 누가 먼저 푸는지 겨뤄요.</p>
+  <h3>목표</h3>
+  <p>흩어진 조각을 <b>모두</b> 붙여서, 거울을 대면 양쪽이 똑같은 <b>선대칭 도형</b> 하나를 만들어요. 거울선은 세로·가로·대각선 어느 방향이든 돼요.</p>
+  <div class="rule-demo">${(() => { const shape = [[0,0,1],[0,0,2],[1,0,0],[1,0,1],[1,0,2],[1,0,3],[2,0,0],[2,0,1],[2,0,2],[2,0,3],[3,0,2],[3,0,3],[0,1,0],[0,1,1],[0,1,2],[0,1,3],[1,1,0],[1,1,1],[1,1,2],[1,1,3],[2,1,0],[2,1,1],[2,1,2],[2,1,3],[3,1,0],[3,1,1],[3,1,2],[3,1,3]]; return `<svg viewBox="-.3 -.6 4.6 3.2" style="width:100%">${pieceSVG(shape, PAL[0][0])}${axisSVG(E.mirrorLine(shape), shape)}</svg>`; })()}</div>
+  <h3>규칙</h3>
+  <ul><li>조각은 <b>옮기고 90°씩 돌릴</b> 수 있어요. <b>뒤집을 수는 없어요.</b></li>
+  <li>조각끼리 <b>변을 맞대어</b> 하나로 이어져야 해요. 꼭짓점만 닿은 건 이어진 게 아니에요.</li>
+  <li>조각이 <b>겹치면 안 돼요.</b> 안쪽에 구멍이 생기는 건 괜찮지만, 구멍까지 대칭이어야 해요.</li>
+  <li>'두 색' 문제는 파랑 조각끼리, 주황 조각끼리 각각 대칭 도형을 만들어야 해요 (방송처럼).</li>
+  <li>180° 돌려야만 같아지는 도형(점대칭)은 안 되고, 거울선이 있어야 해요.</li></ul>
+  <h3>점수 (여럿이 할 때)</h3>
+  <p>먼저 완성한 순서대로 3점 · 2점 · 1점 (2명이면 3점 · 1점). 정한 판 수가 끝나면 점수가 높은 사람이 이겨요.</p>
+  <h3>화면 쓰는 법</h3>
+  <ul><li>조각을 <b>끌면</b> 옮겨지고, 놓으면 격자에 착 붙어요. 손가락으로 끌 때는 조각이 손가락 조금 위에 떠서 따라와요.</li>
+  <li>조각을 <b>톡 누르면</b> 시계 방향으로 90° 돌아가요. ↺ ↻ 버튼으로도 돌릴 수 있어요.</li>
+  <li>위쪽 표시가 몇 조각이 이어졌는지 알려 줘요. 겹친 조각은 빨갛게 보여요. 대칭이 되는 순간 금색 거울선이 그어지며 완성돼요.</li></ul>
+  <h3>이 앱에 대해</h3>
+  <p>방송 조각은 실물이라 자유롭게 돌릴 수 있었지만, 폰에서 정확히 맞추기 쉽도록 45° 사선이 있는 조각을 격자 위에서 90°씩 돌리게 만들었어요. 문제는 매번 새로 만들어요.</p>`,
+};
+
+/* 끌기와 돌리기 (아이폰 사파리에서도 되도록 창 전체에서 손가락을 따라가요) */
+let drag = null;
+const svgPt = (svg, ev) => { const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; return pt.matrixTransform(svg.getScreenCTM().inverse()); };
+function startDrag(ev, ctx) {
+  const pc = ev.target.closest(".pc"); if (!pc) return;
+  const g = ctx.g, me = ctx.me; if (me < 0 || g.phase !== "solving" || g.p[me].done != null || g.p[me].out) return;
+  ev.preventDefault();
+  const svg = pc.ownerSVGElement, i = +pc.dataset.pc, p0 = svgPt(svg, ev), pos = ctx.ui.pos[i];
+  const lift = ev.pointerType === "touch" ? 1.4 : 0;            // 손가락에 가리지 않게 살짝 위로
+  drag = { ctx, svg, pc, i, p0, x0: pos.x, y0: pos.y, lift, moved: false, id: ev.pointerId };
+  ctx.ui.sel = i; pc.classList.add("drag", "sel"); pc.parentNode.appendChild(pc);
+  window.addEventListener("pointermove", onMove); window.addEventListener("pointerup", onEnd); window.addEventListener("pointercancel", onEnd);
+}
+function onMove(ev) {
+  if (!drag || ev.pointerId !== drag.id) return;
+  const p = svgPt(drag.svg, ev), dx = p.x - drag.p0.x, dy = p.y - drag.p0.y;
+  if (!drag.moved && Math.hypot(dx, dy) < .25) return;
+  drag.moved = true;
+  drag.pc.setAttribute("transform", `translate(${drag.x0 + dx} ${drag.y0 + dy - drag.lift})`);
+}
+function onEnd(ev) {
+  if (!drag || ev.pointerId !== drag.id) return;
+  window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onEnd); window.removeEventListener("pointercancel", onEnd);
+  const d = drag; drag = null;
+  const { ctx, i } = d, ui = ctx.ui;
+  if (!d.moved) { turn(ctx, i, 1); return; }                    // 톡 → 돌리기
+  const p = svgPt(d.svg, ev), [BW, BH] = ctx.g.board, local = E.rotate(ctx.g.pieces[i], ui.pos[i].rot), { w, h } = E.sizeOf(local);
+  const nx = Math.max(0, Math.min(BW - w, Math.round(d.x0 + p.x - d.p0.x))), ny = Math.max(0, Math.min(BH - h, Math.round(d.y0 + p.y - d.p0.y - d.lift)));
+  ui.hist.push({ i, p: Object.assign({}, ui.pos[i]) });
+  ui.pos[i] = { rot: ui.pos[i].rot, x: nx, y: ny };
+  saveAndCheck(ctx);
+}
+// 돌리기: 조각 가운데를 기준으로
+function turn(ctx, i, k) {
+  const ui = ctx.ui, g = ctx.g, p = ui.pos[i], [BW, BH] = g.board;
+  const a = E.sizeOf(E.rotate(g.pieces[i], p.rot)), rot = (p.rot + k) % 4, b = E.sizeOf(E.rotate(g.pieces[i], rot));
+  const nx = Math.max(0, Math.min(BW - b.w, p.x + Math.round((a.w - b.w) / 2))), ny = Math.max(0, Math.min(BH - b.h, p.y + Math.round((a.h - b.h) / 2)));
+  ui.hist.push({ i, p: Object.assign({}, p) }); ui.sel = i;
+  ui.pos[i] = { rot, x: nx, y: ny };
+  saveAndCheck(ctx);
+}
+function saveAndCheck(ctx) {
+  const ui = ctx.ui, g = ctx.g;
+  if (ui.hist.length > 200) ui.hist.shift();
+  store.set("symmetry-board", { rid: ui.rid, pos: ui.pos, t0: ui.t0 });
+  if (E.check(g.pieces, g.group, ui.pos).solved && g.p[ctx.me].done == null) { ctx.act({ type: "submit", rid: g.rid, pos: ui.pos.map(p => Object.assign({}, p)), ms: Date.now() - ui.t0 }); ctx.toast("대칭 완성!"); }
+  ctx.flush(); ctx.rerender();
+}
+Duo(game);
+})();
+</script>
+</body>
+</html>
