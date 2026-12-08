@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>IQ 디지츠</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gowun+Dodum&family=IBM+Plex+Mono:wght@600;700&display=swap">
+<link rel="stylesheet" href="../shared/duo.css?v=dev">
+<style>
+/* Layout: the black LCD-style tray fills the width; the digit pieces you still have to place sit below it, then rotate / undo buttons. */
+:root {
+  color-scheme: dark;
+  --bg: #0f1114;
+  --panel: rgba(220, 230, 255, .06);
+  --line: rgba(210, 220, 255, .16);
+  --fg: #eef1f7;
+  --muted: #9aa2b4;
+  --accent: #39c6e8;
+  --accent-fg: #06222b;
+  --danger: #ff6b6b;
+  --ok: #8be08f;
+  --sheet: #191c22;
+  --scrim: rgba(2, 3, 6, .7);
+  --f-display: "Black Han Sans", "Gowun Dodum", sans-serif;
+  --f-body: "Gowun Dodum", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+body { background-color: var(--bg); background-image: radial-gradient(110% 70% at 50% 0%, #1c2230, var(--bg)); background-attachment: fixed; }
+.duo-title { color: var(--accent); font-weight: 400; }
+.mark-iq { width: 132px; height: 96px; }
+.iq-top { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 13px; color: var(--muted); }
+.iq-top b { color: var(--fg); font-family: var(--f-mono); font-size: 15px; }
+.iq-top .me b { color: var(--accent); }
+.iq-top .done { color: var(--ok); }
+.iq-top .timer { font-family: var(--f-mono); color: var(--accent); }
+.iq-board { display: block; width: 100%; max-width: 520px; margin: 0 auto; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.iq-board .tray { fill: #16181c; stroke: #2b2f36; stroke-width: 1.2; }
+.iq-board .slot { fill: #23262c; }
+.iq-board .hole { fill: #0d0e10; stroke: #2e3238; stroke-width: .5; }
+.iq-board .cellhit { fill: transparent; cursor: pointer; }
+.iq-board .cellhit.can:hover + .hole, .iq-board .hole.can { stroke: rgba(57, 198, 232, .55); stroke-width: .9; }
+.iq-board .bar { cursor: pointer; }
+.iq-board .bar.fixed { cursor: default; }
+.iq-board .fixedmark { fill: rgba(255, 255, 255, .55); }
+.iq-board .sumbox { fill: #0d0e10; }
+.iq-board .sumn { font-family: var(--f-mono); font-weight: 700; fill: #fff; text-anchor: middle; dominant-baseline: central; }
+.iq-board .sumn.bad { fill: var(--danger); }
+.iq-board .summark { stroke: #fff; stroke-width: 1.1; stroke-linecap: round; }
+.iq-board .ghost { opacity: .4; pointer-events: none; }
+.iq-tray { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.iq-pc { position: relative; aspect-ratio: 1; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); padding: 6px; display: grid; place-items: center; }
+.iq-pc svg { width: 100%; height: 100%; }
+.iq-pc[aria-pressed=true] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+.iq-pc.used { opacity: .18; }
+.iq-pc .lbl { position: absolute; top: 3px; left: 6px; font-family: var(--f-mono); font-size: 11px; color: var(--muted); }
+.iq-say { margin: 0; text-align: center; font-size: 14px; min-height: 1.5em; text-wrap: balance; }
+.iq-say em { font-style: normal; color: var(--accent); }
+.iq-say .bad { color: var(--danger); }
+.iq-acts { display: flex; gap: 8px; }
+.iq-acts .duo-btn { flex: 1; }
+.rule-demo { width: 220px; }
+</style>
+</head>
+<body>
+<div class="duo" id="app"></div>
+<div id="layer"></div>
+<script src="../shared/duo.js?v=dev"></script>
+<script src="bank.js?v=dev"></script>
+<script src="engine.js?v=dev"></script>
+<script>
+(() => {
+"use strict";
+const { esc, rnd, store } = DuoUtil;
+const E = window.IQD;
+const COLOR = ["#e8464f", "#1e9bd8", "#f08ab8", "#3cc7c5", "#8e5bd0", "#9bd23c", "#f3a033", "#2bb37a", "#f6d32d", "#5d7bf2"];
+const U = 20, M = 5;                                   // 칸 크기, 가장자리
+const secs = ms => Math.round(ms / 1000);
+// 판 위의 선: 가로는 칸 위·아래 변, 세로는 칸 왼쪽·오른쪽 변
+function barRect(e) {
+  const [x, y] = E.mid(e), L = U * .72, T = 3.2;
+  const cx = M + x * U / 2, cy = M + y * U / 2;
+  return y % 2 === 0 ? { x: cx - L / 2, y: cy - T / 2, w: L, h: T } : { x: cx - T / 2, y: cy - L / 2, w: T, h: L };
+}
+const bar = (e, fill, cls = "", attrs = "") => { const b = barRect(e); return `<rect class="bar ${cls}" x="${b.x.toFixed(2)}" y="${b.y.toFixed(2)}" width="${b.w.toFixed(2)}" height="${b.h.toFixed(2)}" rx="1.5" fill="${fill}" ${attrs}/>`; };
+// 숫자마다 서로 다른 방향 (모양 기준)
+const ROTS = Array.from({ length: 10 }, (_, d) => { const out = [], seen = new Set(); let p = E.norm(E.shapeOf(d)); for (let k = 0; k < 4; k++, p = E.rot(p)) { const key = JSON.stringify(p); if (!seen.has(key)) { seen.add(key); out.push(p); } } return out; });
+// 숫자 d를 방향 k로 놓을 수 있는 모든 자리 (선 목록과 조각 가운데 좌표, 반 칸 단위)
+const SPOTS = ROTS.map(rs => rs.map(pts => {
+  const out = [];
+  for (let ox = 0; ox <= 10; ox += 2) for (let oy = 0; oy <= 8; oy += 2) {
+    const es = pts.map(([x, y]) => E.edgeAt(x + ox, y + oy));
+    if (es.every(e => e >= 0)) out.push({ es, cx: ox + pts.reduce((a, p) => a + p[0], 0) / pts.length, cy: oy + pts.reduce((a, p) => a + p[1], 0) / pts.length });
+  }
+  return out;
+}));
+// 6과 9는 돌리면 모양이 같아서 선만으로는 못 가려요 → 숫자까지 맞춰 찾아요
+const placeIndex = (es, d) => { const key = es.slice().sort((a, b) => a - b).join(","); return E.PLACE.findIndex(p => p.d === d && p.edges.join(",") === key); };
+function pieceSVG(d, k, size = 40) {
+  const pts = ROTS[d][k], w = Math.max(...pts.map(p => p[0])) + 1, h = Math.max(...pts.map(p => p[1])) + 1, s = size / Math.max(w, h, 3);
+  const ox = (size - w * s) / 2, oy = (size - h * s) / 2;
+  return `<svg viewBox="0 0 ${size} ${size}">${pts.map(([x, y]) => { const L = s * 1.5, T = s * .55, cx = ox + x * s + s / 2, cy = oy + y * s + s / 2; return y % 2 === 0 ? `<rect x="${cx - L / 2}" y="${cy - T / 2}" width="${L}" height="${T}" rx="${T / 2}" fill="${COLOR[d]}"/>` : `<rect x="${cx - T / 2}" y="${cy - L / 2}" width="${T}" height="${L}" rx="${T / 2}" fill="${COLOR[d]}"/>`; }).join("")}</svg>`;
+}
+// 판 그리기. owner[e] = 숫자 또는 -1, o: { fixed:Set, play, ghost:{d,edges}, bad:Set(합 칸 r*5+c) }
+function boardSVG(owner, sums, o) {
+  const W = 5 * U + 2 * M, H = 4 * U + 2 * M;
+  let s = `<rect class="tray" x=".6" y=".6" width="${W - 1.2}" height="${H - 1.2}" rx="7"/>`;
+  for (let e = 0; e < E.NE; e++) s += bar(e, "#2a2e35", "slot");
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 5; c++) {
+    const x = M + c * U + U * .26, y = M + r * U + U * .26, w = U * .48;
+    const sm = sums.find(q => q.r === r && q.c === c);
+    s += `<rect class="${sm ? "sumbox" : "hole"}" x="${x}" y="${y}" width="${w}" height="${w}" rx="1.4" pointer-events="none"/>`;
+    if (sm) {
+      s += `<text class="sumn ${o.bad && o.bad.has(r * 5 + c) ? "bad" : ""}" x="${x + w / 2}" y="${y + w / 2 + .3}" font-size="${sm.sum >= 10 ? 4.6 : 5.6}" pointer-events="none">${sm.sum}</text>`;
+      // 흰 표시: 같은 숫자가 닿는 변끼리는 이어서, 다른 숫자 사이는 끊어서
+      const ins = .9, P = [[x - ins, y - ins], [x + w + ins, y - ins], [x + w + ins, y + w + ins], [x - ins, y + w + ins]];
+      sm.marks.forEach((g, i) => {
+        if (g < 0) return;
+        const [a, b] = [P[i], P[(i + 1) % 4]], prev = sm.marks[(i + 3) % 4], next = sm.marks[(i + 1) % 4];
+        const cut = 2.2, dx = Math.sign(b[0] - a[0]), dy = Math.sign(b[1] - a[1]);
+        const s0 = prev === g ? 0 : cut, s1 = next === g ? 0 : cut;
+        s += `<line class="summark" x1="${a[0] + dx * s0}" y1="${a[1] + dy * s0}" x2="${b[0] - dx * s1}" y2="${b[1] - dy * s1}" pointer-events="none"/>`;
+      });
+    }
+  }
+  if (o.play) s += `<rect class="cellhit" x="0" y="0" width="${W}" height="${H}" data-a="board"/>`;   // 누른 자리에 가장 가깝게 놓아요
+  if (o.ghost) o.ghost.edges.forEach(e => { s += bar(e, COLOR[o.ghost.d], "ghost"); });
+  for (let e = 0; e < E.NE; e++) {
+    const d = owner[e]; if (d < 0) continue;
+    const fx = o.fixed.has(d);
+    s += bar(e, COLOR[d], fx ? "fixed" : "", !fx && o.play ? `data-a="lift" data-d="${d}"` : "");
+    if (fx) { const b = barRect(e); s += `<circle class="fixedmark" cx="${b.x + b.w / 2}" cy="${b.y + b.h / 2}" r=".7" pointer-events="none"/>`; }
+  }
+  return `<svg class="iq-board" viewBox="0 0 ${W} ${H}" role="img" aria-label="IQ 디지츠 판">${s}</svg>`;
+}
+const ownerOf = where => { const own = new Array(E.NE).fill(-1); where.forEach((pi, d) => { if (pi >= 0) E.PLACE[pi].edges.forEach(e => { own[e] = d; }); }); return own; };
+const MARK = `<svg class="mark-iq" viewBox="0 0 132 96" aria-hidden="true"><rect x="4" y="4" width="124" height="88" rx="14" fill="#16181c" stroke="#2b2f36" stroke-width="2"/>${[["#e8464f", 2], ["#1e9bd8", 0], ["#f6d32d", 8], ["#2bb37a", 7]].map(([col, d], i) => { const x0 = 14 + i * 28; const seg = { a: [x0 + 4, 16, 14, 4], b: [x0 + 18, 20, 4, 24], c: [x0 + 18, 46, 4, 24], d: [x0 + 4, 70, 14, 4], e: [x0, 46, 4, 24], f: [x0, 20, 4, 24], g: [x0 + 4, 43, 14, 4] }; const on = d === 0 ? "abcdef" : { 2: "abged", 8: "abcdefg", 7: "abc" }[d]; return on.split("").map(k => `<rect x="${seg[k][0]}" y="${seg[k][1]}" width="${seg[k][2]}" height="${seg[k][3]}" rx="2" fill="${col}"/>`).join(""); }).join("")}</svg>`;
+
+const game = {
+  id: "iqdigits",
+  title: "IQ 디지츠",
+  mark: MARK,
+  tagline: "전자시계 숫자 모양 조각 0~9를 판의 선 위에 빈틈없이 끼워 넣어요. 합 칸의 숫자도 맞춰야 해요.",
+  solo: true,
+  players: [2, 3, 4],
+  options: [
+    { id: "level", label: "난이도", def: "junior", choices: [{ v: "starter", label: "스타터 (시작 숫자 5개)" }, { v: "junior", label: "주니어 (시작 숫자 3개 + 합)" }, { v: "expert", label: "엑스퍼트 (시작 숫자 적게 + 합)" }, { v: "master", label: "마스터 (합만)" }] },
+    { id: "rounds", label: "판 수", def: 3, choices: [{ v: 1, label: "1판" }, { v: 3, label: "3판" }, { v: 5, label: "5판" }] },
+  ],
+  setup(players, opts, env) { return E.setup(players, rnd, Object.assign({}, opts, { solo: !!(env && env.solo) })); },
+  apply(g, seat, a, env) { return E.apply(g, seat, a, env.names, rnd); },
+  result(g, ctx) {
+    if (!g.over || g.phase !== "scored") return null;
+    const N = ctx.names, seats = g.score.map((_, s) => s);
+    if (g.solo) return { title: "연습 끝!", html: `<table class="duo-table"><tbody>${g.history.map(h => `<tr><td>${h.round}번째 퍼즐</td><td class="num">${h.p[0].done != null ? secs(h.p[0].done) + "초" : "포기"}</td></tr>`).join("")}</tbody></table>` };
+    const best = Math.max(...g.score), top = seats.filter(s => g.score[s] === best);
+    return { title: top.length > 1 ? `무승부! (${top.map(s => esc(N[s])).join(", ")})` : `${esc(N[top[0]])} 님 승리!`,
+      html: `<table class="duo-table"><thead><tr><th>판</th>${seats.map(s => `<th>${esc(N[s])}</th>`).join("")}</tr></thead><tbody>
+      ${g.history.map(h => `<tr><td>${h.round}</td>${seats.map(s => `<td class="num">${h.p[s].done != null ? secs(h.p[s].done) + "초" : "—"}${h.award[s] ? ` (+${h.award[s]})` : ""}</td>`).join("")}</tr>`).join("")}
+      <tr><td><b>점수</b></td>${seats.map(s => `<td class="num"><b>${g.score[s]}</b></td>`).join("")}</tr></tbody></table>` };
+  },
+  render(ctx) {
+    const g = ctx.g, N = ctx.names, ui = ctx.ui;
+    const me = ctx.me < 0 ? 0 : ctx.me, spect = ctx.me < 0, P = g.p[me];
+    const seats = g.score.map((_, s) => s), ops = seats.filter(s => s !== me);
+    const fixed = new Set(g.fixed.map(f => f.d));
+    if (ui.rid !== g.rid) {
+      const saved = store.get("iqdigits-board", null);
+      ui.rid = g.rid; ui.sel = null; ui.rot = {}; ui.hist = []; ui.msg = "";
+      if (saved && saved.rid === g.rid) { ui.where = saved.where; ui.t0 = saved.t0; }
+      else { ui.where = new Array(10).fill(-1); g.fixed.forEach(f => { ui.where[f.d] = f.p; }); ui.t0 = Date.now(); }
+    }
+    window.__iqRot = ui.rot;                         // 시험용: 지금 조각 방향
+    const solving = !spect && g.phase === "solving" && P.done == null && !P.out;
+    const showSol = !spect && P.done == null && (P.out || g.phase === "scored");
+    const where = showSol ? g.solution : ui.where;
+    const owner = ownerOf(where);
+    const allIn = ui.where.every(p => p >= 0);
+    const bad = new Set();
+    if (allIn) g.sums.forEach(s => { const i = E.sumInfo(ui.where, s.r, s.c); if (i.sum !== s.sum || i.k !== s.k) bad.add(s.r * 5 + s.c); });
+
+    const stat = s => { const x = g.p[s]; return g.phase !== "solving" ? "" : x.done != null ? ` <span class="done">${secs(x.done)}초 완성</span>` : x.out ? " 포기" : " 푸는 중"; };
+    const top = `<div class="iq-top"><span>${g.round}/${g.rounds}번째${g.no ? ` · ${{ starter: "스타터", junior: "주니어", expert: "엑스퍼트", master: "마스터" }[g.level]} ${g.no}번` : ""}</span>
+      ${g.solo ? `<span class="me">연습</span>` : [me, ...ops].map(s => `<span class="${s === me ? "me" : ""}">${s === me ? "나" : esc(N[s])} <b>${g.score[s]}</b>${stat(s)}</span>`).join("")}
+      ${solving ? `<span class="timer" id="iq-timer"></span>` : ""}</div>`;
+    const board = boardSVG(owner, g.sums, { fixed, play: solving, bad });
+
+    let body = "";
+    if (solving) {
+      const left = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].filter(d => !fixed.has(d));
+      const tray = `<div class="iq-tray" role="group" aria-label="남은 숫자 조각">${left.map(d => `<button class="iq-pc ${ui.where[d] >= 0 ? "used" : ""}" data-a="pick" data-d="${d}" aria-pressed="${ui.sel === d}" aria-label="숫자 ${d} 조각"><span class="lbl">${d}</span>${pieceSVG(d, ui.rot[d] || 0)}</button>`).join("")}</div>`;
+      const say = ui.msg ? `<span class="bad">${esc(ui.msg)}</span>`
+        : allIn && bad.size ? `<span class="bad">빨간 합 칸이 맞지 않아요.</span> 조각을 눌러 빼고 다시 놓아 보세요.`
+        : ui.sel != null ? `<em>${ui.sel}</em> 조각을 놓을 자리를 판에서 누르세요. 같은 조각을 다시 누르면 돌아가요.`
+        : "아래에서 숫자 조각을 고르세요. 판에 놓인 조각을 누르면 다시 빠져요.";
+      body = `${tray}<p class="iq-say">${say}</p>
+        <div class="iq-acts"><button class="duo-btn" data-a="turn" ${ui.sel == null ? "disabled" : ""}><b>돌리기 ↻</b><span>고른 조각을 90°</span></button>
+          <button class="duo-btn" data-a="undo" ${ui.hist.length ? "" : "disabled"}><b>되돌리기</b><span>방금 한 것 취소</span></button>
+          <button class="duo-btn warn" data-a="giveup"><b>${ui.giveArm ? "정말 포기?" : "포기"}</b><span>답을 보여 줘요</span></button></div>`;
+    } else if (g.phase === "scored") {
+      const h = g.history[g.history.length - 1];
+      body = `<div class="duo-panel"><h2>${h.round}번째 퍼즐 결과</h2>
+        ${g.solo ? `<p class="duo-note">${h.p[0].done != null ? `${secs(h.p[0].done)}초 만에 완성했어요.` : "판에 보이는 게 정답이에요."}</p>` : `<table class="duo-table"><tbody>${seats.map(s => `<tr><td>${esc(N[s])}</td><td class="num">${h.p[s].done != null ? secs(h.p[s].done) + "초" : "못 했어요"}</td><td class="num">${h.award[s] ? "+" + h.award[s] : ""}</td></tr>`).join("")}</tbody></table>`}
+        ${g.over || spect ? "" : `<div class="duo-row"><button class="duo-btn primary" data-a="next"><b>다음 퍼즐</b><span>${g.solo ? "새 문제" : "누르면 모두 바로 시작해요"}</span></button></div>`}</div>`;
+    } else if (!spect) {
+      const wait = ops.filter(s => g.p[s].done == null && !g.p[s].out).map(s => esc(N[s])).join(", ");
+      body = `<p class="iq-say">${P.done != null ? `<em>완성!</em> ${secs(P.done)}초 걸렸어요.` : "이번 퍼즐은 포기했어요. 판에 보이는 게 정답이에요."} ${wait} 님을 기다리는 중…</p>`;
+    } else body = `<p class="iq-say">다른 사람들이 푸는 중이에요</p>`;
+    return top + board + body;
+  },
+  mounted(root, ctx) {
+    clearInterval(game._tick);
+    const el = document.getElementById("iq-timer"); if (!el) return;
+    const t0 = ctx.ui.t0, paint = () => { const s = Math.floor((Date.now() - t0) / 1000); el.textContent = `⏱ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+    paint(); game._tick = setInterval(paint, 1000);
+  },
+  onClick(el, ctx, ev) {
+    const g = ctx.g, ui = ctx.ui, a = el.dataset.a, me = ctx.me;
+    if (a === "next") { ctx.act({ type: "next" }); return; }
+    if (me < 0 || g.phase !== "solving" || g.p[me].done != null || g.p[me].out) return;
+    ui.msg = "";
+    const save = () => store.set("iqdigits-board", { rid: ui.rid, where: ui.where, t0: ui.t0 });
+    if (a === "pick") {
+      const d = +el.dataset.d;
+      if (ui.where[d] >= 0) { ui.hist.push([d, ui.where[d]]); ui.where[d] = -1; save(); ui.sel = d; }   // 놓인 조각을 고르면 판에서 빼요
+      else if (ui.sel === d) ui.rot[d] = ((ui.rot[d] || 0) + 1) % ROTS[d].length;
+      else ui.sel = d;
+      ctx.rerender(); return;
+    }
+    if (a === "turn" && ui.sel != null) { ui.rot[ui.sel] = ((ui.rot[ui.sel] || 0) + 1) % ROTS[ui.sel].length; ctx.rerender(); return; }
+    if (a === "lift") { const d = +el.dataset.d; ui.hist.push([d, ui.where[d]]); ui.where[d] = -1; ui.sel = d; save(); ctx.rerender(); return; }
+    if (a === "board") {
+      if (ui.sel == null) { ui.msg = "먼저 아래에서 숫자 조각을 고르세요"; ctx.rerender(); return; }
+      // 누른 곳을 반 칸 단위 좌표로 바꿔, 조각 가운데가 가장 가까운 자리를 찾아요
+      const svg = el.ownerSVGElement, pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
+      const q = pt.matrixTransform(svg.getScreenCTM().inverse()), gx = (q.x - M) / (U / 2), gy = (q.y - M) / (U / 2);
+      const d = ui.sel, own = ownerOf(ui.where.map((p, k) => (k === d ? -1 : p)));
+      const near = SPOTS[d][ui.rot[d] || 0].map(sp => ({ sp, dist: Math.hypot(sp.cx - gx, sp.cy - gy) })).sort((x, y) => x.dist - y.dist);
+      const free = near.find(n => n.dist < 2.6 && n.sp.es.every(e => own[e] < 0));
+      if (!free) { ui.msg = near.length && near[0].dist < 2.6 ? "다른 조각과 겹쳐요" : "그 방향으로는 거기에 놓을 수 없어요"; ctx.rerender(); return; }
+      const es = free.sp.es;
+      ui.hist.push([d, ui.where[d]]); ui.where[d] = placeIndex(es, d); ui.sel = null; save();
+      if (ui.where.every(p => p >= 0)) {
+        if (E.checkBoard(g, ui.where)) { ctx.act({ type: "submit", rid: g.rid, where: ui.where.slice(), ms: Date.now() - ui.t0 }); ctx.toast("완성!"); }
+      }
+      ctx.rerender(); return;
+    }
+    if (a === "undo") { const h = ui.hist.pop(); if (h) { ui.where[h[0]] = h[1]; save(); } ctx.rerender(); return; }
+    if (a === "giveup") {
+      if (!ui.giveArm) { ui.giveArm = true; ctx.rerender(); setTimeout(() => { ui.giveArm = false; ctx.rerender(); }, 3000); return; }
+      ui.giveArm = false; ctx.act({ type: "giveup" });
+    }
+  },
+  changed(prev, g, ctx) {
+    if (g.round > prev.round) ctx.toast(`${g.round}번째 퍼즐 시작!`);
+    else if (g.order.length > prev.order.length && g.order[g.order.length - 1] !== ctx.me) ctx.toast(`${ctx.names[g.order[g.order.length - 1]]} 님이 완성했어요!`);
+  },
+  rules: `
+  <p>스마트게임즈의 1인용 퍼즐 <b>IQ 디지츠(IQ Digits)</b>를 옮겨 온 게임이에요. 혼자 연습하거나 2~4명이 같은 문제를 누가 먼저 푸는지 겨뤄요.</p>
+  <h3>판과 조각</h3>
+  <p>판은 4×5칸이고, 조각은 칸이 아니라 <b>칸 사이 선</b> 위에 놓여요. 조각은 전자시계 숫자 모양 <b>0~9 열 개</b>예요. 0은 작은 네모 모양이에요.</p>
+  <h3>규칙</h3>
+  <ol><li>문제에 그려진 <b>시작 숫자</b>(흰 점이 찍힌 조각)는 이미 놓여 있어요. 움직일 수 없어요.</li>
+  <li>나머지 숫자 조각을 <b>모두</b> 판에 놓아요. 조각끼리 겹치면 안 되고, 돌려도 되지만 뒤집을 수는 없어요.</li>
+  <li><b>합 칸</b>(숫자가 적힌 칸)은 그 칸 테두리에 닿은 숫자 조각들을 더한 값이 그 숫자여야 해요. 칸 둘레의 흰 표시가 <b>몇 개의 숫자가, 어느 변에 닿는지</b> 알려 줘요. 이어진 표시는 숫자 하나, 끊어진 표시는 서로 다른 숫자예요.</li>
+  <li>다 놓으면 판에 <b>빈 자리가 2개</b> 남아요. 정상이에요.</li></ol>
+  <p class="sub">예: 흰 표시가 끊김 없이 이어진 "3" 칸이면 숫자 3 하나가 닿아 있어요. 두 토막으로 나뉜 "3" 칸이면 숫자 두 개(1과 2)가 닿아 있어요.</p>
+  <h3>난이도</h3>
+  <ul><li>스타터: 시작 숫자 5개, 합 칸 없음</li><li>주니어: 시작 숫자 3개 + 합 칸</li><li>엑스퍼트: 시작 숫자 0~2개 + 합 칸</li><li>마스터: 시작 숫자 없이 합 칸만</li></ul>
+  <h3>화면 쓰는 법</h3>
+  <ul><li>아래에서 숫자 조각을 고르고, 판에서 <b>조각을 놓고 싶은 자리</b>를 누르면 그 근처 맞는 자리에 놓여요.</li>
+  <li>고른 조각을 한 번 더 누르거나 "돌리기"를 누르면 90° 돌아가요.</li>
+  <li>판에 놓인 조각을 누르면 다시 빠져요. 다 놓았는데 합이 틀리면 그 합 칸이 빨갛게 보여요.</li></ul>
+  <h3>이 앱에 대해</h3>
+  <p>판·조각·합 칸 규칙은 원작 문제 책자를 따랐어요. 문제는 원작을 베끼지 않고 컴퓨터로 새로 만들었고, 모두 답이 하나뿐인 것만 넣었어요(난이도별 150문제).</p>`,
+};
+Duo(game);
+})();
+</script>
+</body>
+</html>
