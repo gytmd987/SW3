@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gowun+Dodum&family=IBM+Plex+Mono:wght@600;700&display=swap">
-<link rel="stylesheet" href="../shared/duo.css?v=f890a9f">
+<link rel="stylesheet" href="../shared/duo.css?v=d1fdc5d">
 <style>
 /* Layout: the black LCD-style tray fills the width; the digit pieces you still have to place sit below it, then rotate / undo buttons. */
 :root {
@@ -36,28 +36,13 @@ body { background-color: var(--bg); background-image: radial-gradient(110% 70% a
 .iq-top .me b { color: var(--accent); }
 .iq-top .done { color: var(--ok); }
 .iq-top .timer { font-family: var(--f-mono); color: var(--accent); }
-.iq-board { display: block; width: 100%; max-width: 520px; margin: 0 auto; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
-/* 전광판(LCD) 느낌: 검은 판, 꺼진 세그먼트는 아주 어둡게, 놓인 숫자는 빛나게 */
-.iq-board .tray { fill: #07080a; stroke: #262a31; stroke-width: 1.2; }
-.iq-board .slot { fill: #15181d; }
-.iq-board .hole { fill: #030304; }
-.iq-board .cellbg { fill: #0e1014; stroke: #4c5566; stroke-width: .85; }
-.iq-board .lit { filter: url(#iq-glow); }
-.iq-board .bar.fixed { stroke: #fff; stroke-width: .5; }
-.iq-board .hatch { pointer-events: none; }
-.iq-board .cellhit { fill: transparent; cursor: pointer; }
-.iq-board .cellhit.can:hover + .hole, .iq-board .hole.can { stroke: rgba(57, 198, 232, .55); stroke-width: .9; }
-.iq-board .bar { cursor: pointer; }
-.iq-board .bar.fixed { cursor: default; }
-.iq-board .shine { fill: rgba(255, 255, 255, .22); pointer-events: none; }
-.iq-board .badge circle { stroke-width: .7; }
-.iq-board .badge text { font-family: var(--f-mono); font-weight: 700; text-anchor: middle; dominant-baseline: central; font-size: 3.6px; }
-.iq-board .sumbox { fill: #050506; }
-.iq-board .sumn { font-family: var(--f-mono); font-weight: 700; fill: #fff; text-anchor: middle; dominant-baseline: central; }
-.iq-board .summark { stroke: #fff; stroke-width: 1.4; stroke-linecap: round; }
-.iq-board .ok .sumn { fill: var(--ok); } .iq-board .ok .summark { stroke: var(--ok); }
-.iq-board .bad .sumn { fill: var(--danger); } .iq-board .bad .summark { stroke: var(--danger); }
-.iq-board .ghost { opacity: .4; pointer-events: none; }
+/* 판은 그림(img)으로 그리고, 누르는 건 그 위 투명한 층(iq-hit)이 받아요.
+   삼성 인터넷 다크 모드가 페이지 색을 다시 칠해도 그림은 건드리지 않아서 색이 그대로 보여요. */
+.iq-wrap { position: relative; width: 100%; max-width: 520px; margin: 0 auto; }
+.iq-img { display: block; width: 100%; height: auto; -webkit-user-drag: none; user-select: none; pointer-events: none; }
+.iq-hit { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.iq-hit .cellhit { fill: transparent; cursor: pointer; }
+.iq-hit .bar { fill: transparent; cursor: pointer; }
 .iq-tray { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .iq-pc { position: relative; aspect-ratio: 1; border-radius: 12px; border: 1px solid #2a2f38; background: #0b0c0f; padding: 6px; display: grid; place-items: center; }
 .iq-pc svg { width: 100%; height: 100%; }
@@ -76,15 +61,34 @@ body { background-color: var(--bg); background-image: radial-gradient(110% 70% a
 <body>
 <div class="duo" id="app"></div>
 <div id="layer"></div>
-<script src="../shared/duo.js?v=f890a9f"></script>
-<script src="bank.js?v=f890a9f"></script>
-<script src="engine.js?v=f890a9f"></script>
+<script src="../shared/duo.js?v=d1fdc5d"></script>
+<script src="bank.js?v=d1fdc5d"></script>
+<script src="engine.js?v=d1fdc5d"></script>
 <script>
 (() => {
 "use strict";
 const { esc, rnd, store } = DuoUtil;
 const E = window.IQD;
 // 어두운 판 위에서 또렷하게 갈리는 쨍한 색 (0~9)
+// 판 그림 안에 들어가는 스타일 (그림 안에서는 페이지 CSS와 웹폰트를 못 써요)
+const MONO = "IBM Plex Mono, ui-monospace, Menlo, Consolas, monospace";
+const BOARD_CSS = `
+.tray{fill:#07080a;stroke:#262a31;stroke-width:1.2}
+.slot{fill:#15181d}
+.hole{fill:#030304}
+.cellbg{fill:#0e1014;stroke:#4c5566;stroke-width:.85}
+.lit{filter:url(#iq-glow)}
+.bar.fixed{stroke:#fff;stroke-width:.5}
+.shine{fill:rgba(255,255,255,.22)}
+.badge circle{stroke-width:.7}
+.badge text{font-family:${MONO};font-weight:700;text-anchor:middle;dominant-baseline:central;font-size:3.6px}
+.sumbox{fill:#050506}
+.sumn{font-family:${MONO};font-weight:700;fill:#fff;text-anchor:middle;dominant-baseline:central}
+.summark{stroke:#fff;stroke-width:1.4;stroke-linecap:round}
+.ok .sumn{fill:#8be08f}.ok .summark{stroke:#8be08f}
+.bad .sumn{fill:#ff6b6b}.bad .summark{stroke:#ff6b6b}
+.ghost{opacity:.4}`;
+const asImg = (svgInner, viewBox, cls, style = "") => `<img class="${cls}" alt="" draggable="false" style="${style}" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}">${svgInner}</svg>`)}">`;
 const COLOR = ["#ff3b3b", "#1e90ff", "#ff3ea5", "#00e0e8", "#a855f7", "#9cff2e", "#ff8a00", "#00c853", "#ffe100", "#d9a066"];
 // 같은 색을 어둡게: 내가 놓은 조각의 테두리
 const deep = hex => "#" + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * .45).toString(16).padStart(2, "0")).join("");
@@ -115,7 +119,7 @@ const placeIndex = (es, d) => { const key = es.slice().sort((a, b) => a - b).joi
 function pieceSVG(d, k, size = 40) {
   const pts = ROTS[d][k], w = Math.max(...pts.map(p => p[0])) + 1, h = Math.max(...pts.map(p => p[1])) + 1, s = size / Math.max(w, h, 3);
   const ox = (size - w * s) / 2, oy = (size - h * s) / 2;
-  return `<svg viewBox="0 0 ${size} ${size}" style="filter:drop-shadow(0 0 2px ${COLOR[d]}99)">${pts.map(([x, y]) => { const L = s * 1.5, T = s * .55, cx = ox + x * s + s / 2, cy = oy + y * s + s / 2; return y % 2 === 0 ? `<rect x="${cx - L / 2}" y="${cy - T / 2}" width="${L}" height="${T}" rx="${T / 2}" fill="${COLOR[d]}"/>` : `<rect x="${cx - T / 2}" y="${cy - L / 2}" width="${T}" height="${L}" rx="${T / 2}" fill="${COLOR[d]}"/>`; }).join("")}</svg>`;
+  return asImg(pts.map(([x, y]) => { const L = s * 1.5, T = s * .55, cx = ox + x * s + s / 2, cy = oy + y * s + s / 2; return y % 2 === 0 ? `<rect x="${cx - L / 2}" y="${cy - T / 2}" width="${L}" height="${T}" rx="${T / 2}" fill="${COLOR[d]}"/>` : `<rect x="${cx - T / 2}" y="${cy - L / 2}" width="${T}" height="${L}" rx="${T / 2}" fill="${COLOR[d]}"/>`; }).join(""), `0 0 ${size} ${size}`, "iq-pcimg", `width:100%;height:100%;filter:drop-shadow(0 0 2px ${COLOR[d]}99)`);
 }
 // 판 그리기. owner[e] = 숫자 또는 -1, o: { fixed:Set, play, ghost:{d,edges}, state:{r*5+c: "ok"|"bad"} }
 function boardSVG(owner, sums, o) {
@@ -144,14 +148,13 @@ function boardSVG(owner, sums, o) {
       s += `</g>`;
     }
   }
-  if (o.play) s += `<rect class="cellhit" x="0" y="0" width="${W}" height="${H}" data-a="board"/>`;   // 누른 자리에 가장 가깝게 놓아요
   if (o.ghost) o.ghost.edges.forEach(e => { s += bar(e, COLOR[o.ghost.d], "ghost"); });
   s += `<g class="lit">`;
   for (let e = 0; e < E.NE; e++) {
     const d = owner[e]; if (d < 0) continue;
     const fx = o.fixed.has(d);
     s += fx ? bar(e, COLOR[d], "fixed") + bar(e, "url(#iq-hatch)", "hatch")
-      : bar(e, COLOR[d], "", o.play ? `data-a="lift" data-d="${d}"` : "", deep(COLOR[d])) + shine(e);
+      : bar(e, COLOR[d], "", "", deep(COLOR[d])) + shine(e);
   }
   s += `</g>`;
   // 숫자 표시: 조각 가운데에서 가장 가까운 막대 위에 동그라미로. 시작 숫자는 흰 동그라미.
@@ -163,7 +166,13 @@ function boardSVG(owner, sums, o) {
     const b = barRect(e), fx = o.fixed.has(d);
     s += `<g class="badge" pointer-events="none"><circle cx="${b.x + b.w / 2}" cy="${b.y + b.h / 2}" r="2.6" fill="${fx ? "#fff" : "#111317"}" stroke="${COLOR[d]}"/><text x="${b.x + b.w / 2}" y="${b.y + b.h / 2 + .15}" fill="${fx ? "#111317" : "#fff"}">${d}</text></g>`;
   }
-  return `<svg class="iq-board" viewBox="0 0 ${W} ${H}" role="img" aria-label="IQ 디지츠 판">${s}</svg>`;
+  // 누르는 층: 판 전체(놓기)와 내가 놓은 조각(빼기)
+  let hit = "";
+  if (o.play) {
+    hit += `<rect class="cellhit" x="0" y="0" width="${W}" height="${H}" data-a="board"/>`;   // 누른 자리에 가장 가깝게 놓아요
+    for (let e = 0; e < E.NE; e++) { const d = owner[e]; if (d >= 0 && !o.fixed.has(d)) hit += bar(e, "transparent", "", `data-a="lift" data-d="${d}"`); }
+  }
+  return `<div class="iq-wrap">${asImg(`<style>${BOARD_CSS}</style>${s}`, `0 0 ${W} ${H}`, "iq-img")}<svg class="iq-hit" viewBox="0 0 ${W} ${H}" role="img" aria-label="IQ 디지츠 판">${hit}</svg></div>`;
 }
 const ownerOf = where => { const own = new Array(E.NE).fill(-1); where.forEach((pi, d) => { if (pi >= 0) E.PLACE[pi].edges.forEach(e => { own[e] = d; }); }); return own; };
 const MARK = `<svg class="mark-iq" viewBox="0 0 132 96" aria-hidden="true"><rect x="4" y="4" width="124" height="88" rx="14" fill="#16181c" stroke="#2b2f36" stroke-width="2"/>${[["#e8464f", 2], ["#1e9bd8", 0], ["#f6d32d", 8], ["#2bb37a", 7]].map(([col, d], i) => { const x0 = 14 + i * 28; const seg = { a: [x0 + 4, 16, 14, 4], b: [x0 + 18, 20, 4, 24], c: [x0 + 18, 46, 4, 24], d: [x0 + 4, 70, 14, 4], e: [x0, 46, 4, 24], f: [x0, 20, 4, 24], g: [x0 + 4, 43, 14, 4] }; const on = d === 0 ? "abcdef" : { 2: "abged", 8: "abcdefg", 7: "abc" }[d]; return on.split("").map(k => `<rect x="${seg[k][0]}" y="${seg[k][1]}" width="${seg[k][2]}" height="${seg[k][3]}" rx="2" fill="${col}"/>`).join(""); }).join("")}</svg>`;
