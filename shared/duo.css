@@ -87,3 +87,6 @@ button:disabled { cursor: not-allowed; }
 .duo-table th { color: var(--muted); font-weight: 400; font-size: 12px; }
 .num { font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* 이 사이트는 원래 어두운 화면이에요. 폰 브라우저의 "다크 모드"가 색을 다시 칠하지 않도록 알려 줘요. */
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; } }
