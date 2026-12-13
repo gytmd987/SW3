@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>머도쿠</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gowun+Dodum&family=IBM+Plex+Mono:wght@600;700&display=swap">
+<link rel="stylesheet" href="../shared/duo.css?v=dev">
+<style>
+/* Layout: the house plan (rooms, furniture, people) fills the width; under it the people to place, the clue sheet, then the accusation row. */
+:root {
+  color-scheme: dark;
+  --bg: #121014;
+  --panel: rgba(240, 225, 230, .06);
+  --line: rgba(240, 220, 230, .16);
+  --fg: #f3eef0;
+  --muted: #a99ea4;
+  --accent: #ff5d6c;
+  --accent-fg: #2a070c;
+  --danger: #ff6b6b;
+  --ok: #8fe0a0;
+  --sheet: #1d1a1f;
+  --scrim: rgba(5, 3, 6, .7);
+  --f-display: "Black Han Sans", "Gowun Dodum", sans-serif;
+  --f-body: "Gowun Dodum", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+body { background-color: var(--bg); background-image: radial-gradient(110% 70% at 50% 0%, #2a1c24, var(--bg)); background-attachment: fixed; }
+.duo-title { color: var(--accent); font-weight: 400; }
+.mark-md { width: 120px; height: 96px; }
+.md-top { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 13px; color: var(--muted); }
+.md-top b { color: var(--fg); font-family: var(--f-mono); font-size: 15px; }
+.md-top .me b { color: var(--accent); }
+.md-top .done { color: var(--ok); }
+.md-top .timer { font-family: var(--f-mono); color: var(--accent); }
+/* 판은 그림으로 그리고 누르는 건 위의 투명한 층이 받아요 (삼성 인터넷 다크 모드가 색을 바꾸지 못하게) */
+.md-wrap { position: relative; width: 100%; max-width: 520px; margin: 0 auto; }
+.md-img { display: block; width: 100%; height: auto; pointer-events: none; -webkit-user-drag: none; user-select: none; }
+.md-hit { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.md-hit rect { fill: transparent; cursor: pointer; }
+.md-people { display: flex; flex-wrap: wrap; gap: 6px; }
+.md-who { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px 6px 6px; border-radius: 999px; border: 1px solid var(--line); background: #1a171c; font-size: 14px; color: var(--fg); }
+.md-who i { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: 12px; color: #120d10; }
+.md-who[aria-pressed=true] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+.md-who.placed { opacity: .55; }
+.md-who.placed::after { content: "✓"; color: var(--ok); }
+.md-who small { color: var(--muted); }
+.md-modes { display: flex; gap: 6px; }
+.md-modes button { flex: 1; padding: 8px; border-radius: 12px; border: 1px solid var(--line); background: transparent; font-size: 14px; }
+.md-modes button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); background: var(--panel); }
+.md-clues { margin: 0; padding: 10px 12px; border-radius: 14px; background: #efe6d6; color: #2b2119; list-style: none; display: flex; flex-direction: column; gap: 5px; box-shadow: 0 6px 14px rgba(0,0,0,.4); }
+.md-clues li { font-size: 14.5px; line-height: 1.35; cursor: pointer; display: flex; gap: 8px; align-items: baseline; }
+.md-clues li i { flex: none; width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; font-style: normal; font-weight: 700; font-size: 11px; color: #120d10; transform: translateY(3px); }
+.md-clues li.x { text-decoration: line-through; opacity: .4; }
+.md-clues li.v { color: #7a1f2b; }
+.md-say { margin: 0; text-align: center; font-size: 14px; min-height: 1.5em; text-wrap: balance; }
+.md-say em { font-style: normal; color: var(--accent); }
+.md-say .bad { color: var(--danger); }
+.md-say .ok { color: var(--ok); }
+.md-acc { display: flex; flex-wrap: wrap; gap: 6px; }
+.md-acc button { flex: 1 1 28%; padding: 10px 6px; border-radius: 12px; border: 1px solid rgba(255, 93, 108, .45); background: rgba(255, 93, 108, .08); color: var(--fg); font-size: 14px; }
+.md-acc button.arm { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 700; }
+.md-acc button:disabled { opacity: .3; text-decoration: line-through; }
+.md-acts { display: flex; gap: 8px; }
+.md-acts .duo-btn { flex: 1; }
+.md-h { margin: 4px 0 0; font-size: 13px; color: var(--muted); font-weight: 400; }
+</style>
+</head>
+<body>
+<div class="duo" id="app"></div>
+<div id="layer"></div>
+<script src="../shared/duo.js?v=dev"></script>
+<script src="bank.js?v=dev"></script>
+<script src="engine.js?v=dev"></script>
+<script>
+(() => {
+"use strict";
+const { esc, rnd, store } = DuoUtil;
+const E = window.MDE;
+const ROOMC = ["#34466e", "#6e3a45", "#2f5a4b", "#6b5532", "#5d3c63", "#2f5c66", "#5c5a35", "#4a3d78"];
+// 붙어 있는 방끼리는 다른 색이 되도록 차례로 칠해요
+function roomColors(P) {
+  const N = P.N, k = P.roomNames.length, adj = Array.from({ length: k }, () => new Set());
+  for (let i = 0; i < N * N; i++) { const a = P.room[i]; if (i % N < N - 1 && P.room[i + 1] !== a) { adj[a].add(P.room[i + 1]); adj[P.room[i + 1]].add(a); } if (i + N < N * N && P.room[i + N] !== a) { adj[a].add(P.room[i + N]); adj[P.room[i + N]].add(a); } }
+  const col = new Array(k).fill(-1);
+  for (let r = 0; r < k; r++) { const used = new Set([...adj[r]].map(x => col[x])); let c = r % ROOMC.length; while (used.has(c)) c = (c + 1) % ROOMC.length; col[r] = c; }
+  return col.map(c => ROOMC[c]);
+}
+const PC = ["#ff6b6b", "#4dabf7", "#ffd43b", "#69db7c", "#da77f2", "#ff922b", "#38d9a9", "#f783ac"];
+const VICTIM_C = "#e9e4e6";
+const S = 10, PAD = .5;                                    // 칸 크기
+const secs = ms => Math.round(ms / 1000);
+const josa = E.josa;
+const asImg = (inner, vb, cls) => `<img class="${cls}" alt="" draggable="false" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}">${inner}</svg>`)}">`;
+const FONT = "Apple SD Gothic Neo, Malgun Gothic, Noto Sans KR, sans-serif";
+// 가구 그림 (칸 안, 0~10 좌표)
+function objSVG(k, x, y) {
+  const g = inner => `<g transform="translate(${x} ${y})">${inner}</g>`;
+  switch (k) {
+    case "chair": return g(`<rect x="3.2" y="2.4" width="3.6" height="1.3" rx=".4" fill="#c58b55"/><rect x="3" y="4" width="4" height="3.2" rx=".7" fill="#d9a066" stroke="#6b4423" stroke-width=".3"/>`);
+    case "bed": return g(`<rect x="2" y="1.6" width="6" height="7" rx=".9" fill="#9fb4d9" stroke="#3c4f73" stroke-width=".3"/><rect x="2.8" y="2.2" width="4.4" height="1.6" rx=".6" fill="#f1f3f8"/>`);
+    case "rug": return g(`<rect x="1.6" y="2.6" width="6.8" height="4.8" rx=".5" fill="#b0476a" stroke="#f0c6d3" stroke-width=".35" stroke-dasharray=".7 .4"/>`);
+    case "table": return g(`<rect x="1.6" y="2.6" width="6.8" height="4.8" rx="1" fill="#8b5a2b" stroke="#3f2611" stroke-width=".4"/><circle cx="5" cy="5" r="1" fill="#f3e2c6"/>`);
+    case "shelf": return g(`<rect x="1.8" y="1.6" width="6.4" height="6.8" rx=".4" fill="#6a4a2c" stroke="#2f1f10" stroke-width=".35"/>${[3.5, 5.6].map(yy => `<line x1="1.8" y1="${yy}" x2="8.2" y2="${yy}" stroke="#2f1f10" stroke-width=".3"/>`).join("")}<rect x="2.4" y="2" width=".8" height="1.4" fill="#e05d5d"/><rect x="3.4" y="2.2" width=".7" height="1.2" fill="#5d9be0"/><rect x="5" y="4.1" width=".8" height="1.4" fill="#e0c05d"/>`);
+    case "plant": return g(`<rect x="3.6" y="5.8" width="2.8" height="2.4" rx=".3" fill="#b5652f"/><circle cx="5" cy="4.2" r="2" fill="#3f9e4f"/><circle cx="3.9" cy="3.5" r="1.2" fill="#56b866"/><circle cx="6.1" cy="3.6" r="1.2" fill="#56b866"/>`);
+  }
+  return "";
+}
+// 집 평면도 + 사람. pos[p] = 칸 번호 또는 -1, marks: 칸마다 ✕
+function boardHTML(g, pos, o) {
+  const P = g.plan, N = P.N, W = N * S + PAD * 2;
+  const RC = roomColors(P);
+  let s = `<rect x="0" y="0" width="${W}" height="${W}" rx="1.4" fill="#0f0d10"/>`;
+  for (let i = 0; i < N * N; i++) { const r = Math.floor(i / N), c = i % N; s += `<rect x="${PAD + c * S}" y="${PAD + r * S}" width="${S}" height="${S}" fill="${RC[P.room[i]]}"/>`; }
+  // 같은 방 안의 얇은 선, 방 사이의 굵은 벽
+  for (let i = 0; i < N * N; i++) {
+    const r = Math.floor(i / N), c = i % N, x = PAD + c * S, y = PAD + r * S;
+    if (c < N - 1) { const wall = P.room[i] !== P.room[i + 1]; s += `<line x1="${x + S}" y1="${y}" x2="${x + S}" y2="${y + S}" stroke="${wall ? "#f4efe6" : "rgba(255,255,255,.26)"}" stroke-width="${wall ? .9 : .25}" stroke-linecap="round"/>`; }
+    if (r < N - 1) { const wall = P.room[i] !== P.room[i + N]; s += `<line x1="${x}" y1="${y + S}" x2="${x + S}" y2="${y + S}" stroke="${wall ? "#f4efe6" : "rgba(255,255,255,.26)"}" stroke-width="${wall ? .9 : .25}" stroke-linecap="round"/>`; }
+  }
+  s += `<rect x="${PAD}" y="${PAD}" width="${N * S}" height="${N * S}" fill="none" stroke="#f4efe6" stroke-width="1.1"/>`;
+  for (let i = 0; i < N * N; i++) if (P.obj[i]) s += objSVG(P.obj[i], PAD + (i % N) * S, PAD + Math.floor(i / N) * S);
+  // 방 이름: 방의 맨 위 왼쪽 칸에
+  P.roomNames.forEach((nm, k) => { const i = P.room.indexOf(k), x = PAD + (i % N) * S + .7, y = PAD + Math.floor(i / N) * S + 2.1; s += `<text x="${x}" y="${y}" font-family="${FONT}" font-size="1.9" font-weight="700" fill="rgba(255,255,255,.88)" stroke="rgba(0,0,0,.55)" stroke-width=".35" paint-order="stroke">${nm}</text>`; });
+  // ✕ 메모
+  (o.marks || []).forEach((m, i) => { if (!m) return; const x = PAD + (i % N) * S + 5, y = PAD + Math.floor(i / N) * S + 5; s += `<path d="M${x - 1.6} ${y - 1.6}L${x + 1.6} ${y + 1.6}M${x + 1.6} ${y - 1.6}L${x - 1.6} ${y + 1.6}" stroke="rgba(255,255,255,.7)" stroke-width=".55" stroke-linecap="round"/>`; });
+  // 사람: 같은 줄·칸에 둘이면 빨간 테두리
+  const clash = new Set();
+  pos.forEach((i, p) => pos.forEach((j, q) => { if (p < q && i >= 0 && j >= 0 && (Math.floor(i / N) === Math.floor(j / N) || i % N === j % N)) { clash.add(p); clash.add(q); } }));
+  pos.forEach((i, p) => {
+    if (i < 0) return;
+    const cx = PAD + (i % N) * S + 5, cy = PAD + Math.floor(i / N) * S + 5, vic = p === g.victim, col = vic ? VICTIM_C : PC[p];
+    s += `<circle cx="${cx}" cy="${cy}" r="3.3" fill="${col}" stroke="${clash.has(p) ? "#ff2b2b" : o.sel === p ? "#ffffff" : "#1a1014"}" stroke-width="${clash.has(p) || o.sel === p ? .8 : .5}"/>`;
+    s += `<text x="${cx}" y="${cy + .1}" font-family="${FONT}" font-size="${vic ? 3.4 : 2.9}" font-weight="800" text-anchor="middle" dominant-baseline="central" fill="#15100f">${vic ? "†" : g.names[p][0]}</text>`;
+    if (o.killer === p) s += `<circle cx="${cx}" cy="${cy}" r="4.3" fill="none" stroke="#ff2b2b" stroke-width=".6" stroke-dasharray="1 .6"/>`;
+  });
+  let hit = "";
+  if (o.play) for (let i = 0; i < N * N; i++) hit += `<rect x="${PAD + (i % N) * S}" y="${PAD + Math.floor(i / N) * S}" width="${S}" height="${S}" data-a="cell" data-i="${i}"/>`;
+  return `<div class="md-wrap">${asImg(s, `0 0 ${W} ${W}`, "md-img")}<svg class="md-hit" viewBox="0 0 ${W} ${W}" role="img" aria-label="집 평면도">${hit}</svg></div>`;
+}
+const MARK = `<svg class="mark-md" viewBox="0 0 120 96" aria-hidden="true"><rect x="10" y="8" width="100" height="80" rx="6" fill="#34466e"/><rect x="10" y="8" width="50" height="40" fill="#5d3c63"/><rect x="60" y="48" width="50" height="40" fill="#2f5a4b"/><path d="M60 8V88M10 48H110" stroke="#f4efe6" stroke-width="3"/><rect x="10" y="8" width="100" height="80" rx="6" fill="none" stroke="#f4efe6" stroke-width="3"/><circle cx="35" cy="28" r="10" fill="#e9e4e6"/><text x="35" y="33" text-anchor="middle" font-size="15" font-weight="800" fill="#15100f">†</text><circle cx="85" cy="68" r="10" fill="#ff6b6b"/><text x="85" y="72" text-anchor="middle" font-size="12" font-weight="800" fill="#15100f">?</text></svg>`;
+
+const game = {
+  id: "murdoku",
+  title: "머도쿠",
+  mark: MARK,
+  tagline: "살인 사건 스도쿠. 단서를 보고 용의자와 피해자를 집 평면도에 배치해, 피해자와 단둘이 있던 범인을 찾아내세요.",
+  solo: true,
+  players: [2, 3, 4],
+  options: [
+    { id: "level", label: "난이도", def: "normal", choices: [{ v: "easy", label: "쉬움 (5×5, 5명)" }, { v: "normal", label: "보통 (6×6, 6명)" }, { v: "hard", label: "어려움 (7×7, 7명)" }] },
+    { id: "rounds", label: "사건 수", def: 3, choices: [{ v: 1, label: "1건" }, { v: 3, label: "3건" }, { v: 5, label: "5건" }] },
+  ],
+  setup(players, opts, env) { return E.setup(players, rnd, Object.assign({}, opts, { solo: !!(env && env.solo) })); },
+  apply(g, seat, a, env) { return E.apply(g, seat, a, env.names, rnd); },
+  result(g, ctx) {
+    if (!g.over || g.phase !== "scored") return null;
+    const N = ctx.names, seats = g.score.map((_, s) => s);
+    if (g.solo) return { title: "수사 끝!", html: `<table class="duo-table"><tbody>${g.history.map(h => `<tr><td>${h.round}번째 사건 · 범인 ${esc(h.murderer)}</td><td class="num">${h.p[0].done != null ? secs(h.p[0].done) + "초" : "포기"}</td></tr>`).join("")}</tbody></table>` };
+    const best = Math.max(...g.score), top = seats.filter(s => g.score[s] === best);
+    return { title: top.length > 1 ? `무승부! (${top.map(s => esc(N[s])).join(", ")})` : `${esc(N[top[0]])} 님 승리!`,
+      html: `<table class="duo-table"><thead><tr><th>사건</th>${seats.map(s => `<th>${esc(N[s])}</th>`).join("")}</tr></thead><tbody>
+      ${g.history.map(h => `<tr><td>${h.round}</td>${seats.map(s => `<td class="num">${h.p[s].done != null ? secs(h.p[s].done) + "초" : "—"}${h.award[s] ? ` (+${h.award[s]})` : ""}</td>`).join("")}</tr>`).join("")}
+      <tr><td><b>점수</b></td>${seats.map(s => `<td class="num"><b>${g.score[s]}</b></td>`).join("")}</tr></tbody></table>` };
+  },
+  render(ctx) {
+    const g = ctx.g, N = ctx.names, ui = ctx.ui, P = g.plan, n = g.names.length;
+    const me = ctx.me < 0 ? 0 : ctx.me, spect = ctx.me < 0, my = g.p[me];
+    const seats = g.score.map((_, s) => s), ops = seats.filter(s => s !== me);
+    if (ui.rid !== g.rid) {
+      const saved = store.get("murdoku-board", null);
+      ui.rid = g.rid; ui.sel = null; ui.mode = "put"; ui.cx = {}; ui.arm = null;
+      if (saved && saved.rid === g.rid) { ui.pos = saved.pos; ui.marks = saved.marks; ui.t0 = saved.t0; }
+      else { ui.pos = new Array(n).fill(-1); ui.marks = new Array(P.N * P.N).fill(0); ui.t0 = Date.now(); }
+    }
+    const solving = !spect && g.phase === "solving" && my.done == null && !my.out;
+    const showSol = !spect && (my.done != null || my.out || g.phase === "scored");
+    const pos = showSol ? g.sol : ui.pos;
+    const full = ui.pos.every(i => i >= 0), right = full && ui.pos.every((i, p) => i === g.sol[p]);
+    const board = boardHTML(g, pos, { play: solving, marks: showSol ? [] : ui.marks, sel: ui.sel, killer: showSol ? g.murderer : -1 });
+
+    const stat = x => { const q = g.p[x]; return g.phase !== "solving" ? "" : q.done != null ? ` <span class="done">${secs(q.done)}초 해결</span>` : q.out ? " 탈락" : " 수사 중"; };
+    const top = `<div class="md-top"><span>${g.round}/${g.rounds}번째 사건 · ${P.N}×${P.N}</span>
+      ${g.solo ? `<span class="me">연습${my.wrong.length ? ` · 오답 <b>${my.wrong.length}</b>` : ""}</span>` : [me, ...ops].map(x => `<span class="${x === me ? "me" : ""}">${x === me ? "나" : esc(N[x])} <b>${g.score[x]}</b>${stat(x)}</span>`).join("")}
+      ${solving ? `<span class="timer" id="md-timer"></span>` : ""}</div>`;
+    const dot = p => `<i style="background:${p === g.victim ? VICTIM_C : PC[p]}">${p === g.victim ? "†" : g.names[p][0]}</i>`;
+    const clues = `<ul class="md-clues" aria-label="단서">${g.clues.map((c, k) => `<li data-a="clue" data-i="${k}" class="${ui.cx[k] ? "x" : ""} ${c.who === g.victim ? "v" : ""}">${dot(c.who)}<span>${esc(c.text)}</span></li>`).join("")}</ul>`;
+
+    let body = "";
+    if (solving) {
+      const people = `<div class="md-people" role="group" aria-label="배치할 사람">${g.names.map((nm, p) => `<button class="md-who ${ui.pos[p] >= 0 ? "placed" : ""}" data-a="who" data-p="${p}" aria-pressed="${ui.sel === p && ui.mode === "put"}">${dot(p)}${esc(nm)}${p === g.victim ? " <small>피해자</small>" : ""}</button>`).join("")}</div>`;
+      const say = ui.msg ? `<span class="bad">${esc(ui.msg)}</span>`
+        : right ? `<span class="ok">모든 단서가 맞아요!</span> 피해자와 단둘이 있는 사람을 범인으로 지목하세요.`
+        : full ? "모두 배치했어요. 단서와 다른 곳이 있는지 확인해 보세요."
+        : ui.mode === "mark" ? "칸을 누르면 ✕ 메모가 생기고 다시 누르면 지워져요."
+        : ui.sel != null ? `<em>${esc(g.names[ui.sel])}</em>의 자리를 판에서 누르세요. 놓인 사람을 누르면 빠져요.` : "아래에서 사람을 고르고 판의 칸을 누르세요.";
+      const acc = `<h3 class="md-h">범인 지목 (오답 ${E.MAX_WRONG}번이면 ${g.solo ? "기록만 남아요" : "탈락"})</h3><div class="md-acc">${g.names.map((nm, p) => p === g.victim ? "" : `<button data-a="accuse" data-p="${p}" class="${ui.arm === p ? "arm" : ""}" ${my.wrong.includes(p) ? "disabled" : ""}>${ui.arm === p ? `${esc(nm)}이(가) 범인!` : esc(nm)}</button>`).join("")}</div>`;
+      body = `<div class="md-modes" role="group" aria-label="누르면"><button data-a="mode" data-v="put" aria-pressed="${ui.mode === "put"}">사람 놓기</button><button data-a="mode" data-v="mark" aria-pressed="${ui.mode === "mark"}">✕ 메모</button></div>
+        ${people}<p class="md-say">${say}</p>${clues}${acc}
+        <div class="md-acts"><button class="duo-btn" data-a="clear"><b>${ui.clearArm ? "정말 다 지울까요?" : "다 지우기"}</b><span>배치와 메모를 처음부터</span></button>
+          <button class="duo-btn warn" data-a="giveup"><b>${ui.giveArm ? "정말 포기?" : "포기"}</b><span>정답을 보여 줘요</span></button></div>`;
+    } else if (g.phase === "scored") {
+      const h = g.history[g.history.length - 1];
+      body = `<div class="duo-panel"><h2>${h.round}번째 사건 — 범인은 <span style="color:var(--accent)">${esc(h.murderer)}</span></h2>
+        ${g.solo ? "" : `<table class="duo-table"><tbody>${seats.map(x => `<tr><td>${esc(N[x])}</td><td class="num">${h.p[x].done != null ? secs(h.p[x].done) + "초" : "못 맞힘"}</td><td class="num">오답 ${h.p[x].wrong}</td><td class="num">${h.award[x] ? "+" + h.award[x] : ""}</td></tr>`).join("")}</tbody></table>`}
+        ${g.over || spect ? "" : `<div class="duo-row"><button class="duo-btn primary" data-a="next"><b>다음 사건</b><span>${g.solo ? "새 사건" : "누르면 모두 바로 시작해요"}</span></button></div>`}</div>${clues}`;
+    } else if (!spect) {
+      const wait = ops.filter(x => g.p[x].done == null && !g.p[x].out).map(x => esc(N[x])).join(", ");
+      body = `<p class="md-say">${my.done != null ? `<em>정답!</em> 범인은 ${esc(g.names[g.murderer])}. ${secs(my.done)}초 걸렸어요.` : `이번 사건은 여기까지예요. 범인은 ${esc(g.names[g.murderer])}였어요.`} ${wait} 님을 기다리는 중…</p>${clues}`;
+    } else body = `<p class="md-say">다른 사람들이 수사 중이에요</p>`;
+    return top + board + body;
+  },
+  mounted(root, ctx) {
+    clearInterval(game._tick);
+    const el = document.getElementById("md-timer"); if (!el) return;
+    const t0 = ctx.ui.t0, paint = () => { const s = Math.floor((Date.now() - t0) / 1000); el.textContent = `⏱ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+    paint(); game._tick = setInterval(paint, 1000);
+  },
+  onClick(el, ctx) {
+    const g = ctx.g, ui = ctx.ui, a = el.dataset.a, me = ctx.me;
+    if (a === "next") { ctx.act({ type: "next" }); return; }
+    if (a === "clue") { const k = +el.dataset.i; ui.cx[k] = !ui.cx[k]; ctx.rerender(); return; }
+    if (me < 0 || g.phase !== "solving" || g.p[me].done != null || g.p[me].out) return;
+    ui.msg = "";
+    const save = () => store.set("murdoku-board", { rid: ui.rid, pos: ui.pos, marks: ui.marks, t0: ui.t0 });
+    if (a === "mode") { ui.mode = el.dataset.v; ctx.rerender(); return; }
+    if (a === "who") { const p = +el.dataset.p; ui.mode = "put"; ui.sel = ui.sel === p ? null : p; ctx.rerender(); return; }
+    if (a === "cell") {
+      const i = +el.dataset.i, here = ui.pos.indexOf(i);
+      if (ui.mode === "mark") { if (here < 0) { ui.marks[i] = ui.marks[i] ? 0 : 1; save(); } ctx.rerender(); return; }
+      if (here >= 0) { ui.pos[here] = -1; ui.sel = here; save(); ctx.rerender(); return; }       // 놓인 사람을 누르면 빼요
+      if (ui.sel == null) { ui.msg = "먼저 아래에서 사람을 고르세요"; ctx.rerender(); return; }
+      if (!E.canStand(g.plan, i)) { ui.msg = `${E.OBJ[g.plan.obj[i]].name} 위에는 설 수 없어요`; ctx.rerender(); return; }
+      ui.pos[ui.sel] = i; ui.marks[i] = 0;
+      const nx = ui.pos.findIndex(v => v < 0); ui.sel = nx >= 0 ? nx : null;
+      save(); ctx.rerender(); return;
+    }
+    if (a === "accuse") {
+      const p = +el.dataset.p;
+      if (ui.arm !== p) { ui.arm = p; ctx.rerender(); setTimeout(() => { if (ui.arm === p) { ui.arm = null; ctx.rerender(); } }, 3000); return; }
+      ui.arm = null;
+      if (ctx.act({ type: "accuse", rid: g.rid, who: p, ms: Date.now() - ui.t0 }) && ctx.g.murderer !== p) { ui.msg = `${g.names[p]}은(는) 범인이 아니에요`; ctx.rerender(); }
+      return;
+    }
+    if (a === "clear") {
+      if (!ui.clearArm) { ui.clearArm = true; ctx.rerender(); setTimeout(() => { ui.clearArm = false; ctx.rerender(); }, 3000); return; }
+      ui.clearArm = false; ui.pos = ui.pos.map(() => -1); ui.marks = ui.marks.map(() => 0); save(); ctx.rerender(); return;
+    }
+    if (a === "giveup") {
+      if (!ui.giveArm) { ui.giveArm = true; ctx.rerender(); setTimeout(() => { ui.giveArm = false; ctx.rerender(); }, 3000); return; }
+      ui.giveArm = false; ctx.act({ type: "giveup" });
+    }
+  },
+  changed(prev, g, ctx) {
+    if (g.round > prev.round) ctx.toast(`${g.round}번째 사건 발생!`);
+    else if (g.order.length > prev.order.length && g.order[g.order.length - 1] !== ctx.me) ctx.toast(`${ctx.names[g.order[g.order.length - 1]]} 님이 범인을 찾았어요!`);
+  },
+  rules: `
+  <p>책 『머도쿠(Murdoku)』처럼, 스도쿠 규칙으로 살인 사건을 푸는 추리 퍼즐이에요. 혼자 하거나 2~4명이 같은 사건을 누가 먼저 푸는지 겨뤄요.</p>
+  <h3>배치 규칙</h3>
+  <ol><li>용의자들과 피해자(†)를 집 평면도의 칸에 한 명씩 놓아요.</li>
+  <li>스도쿠처럼 <b>가로줄 하나에 한 명, 세로줄 하나에 한 명</b>만 있어요.</li>
+  <li><b>의자·침대·카펫</b> 위에는 설 수 있지만, <b>탁자·책장·화분</b> 위에는 아무도 설 수 없어요.</li>
+  <li>사람마다 단서가 있어요. 모든 단서가 맞아야 해요.</li></ol>
+  <h3>범인</h3>
+  <p>모두 배치하면, 피해자와 <b>단둘이 같은 방</b>에 있는 사람이 딱 한 명 있어요. 그 사람이 범인이에요. 범인을 지목하면 끝나요.</p>
+  <h3>단서 읽는 법</h3>
+  <ul><li><b>옆</b>: 위·아래·왼쪽·오른쪽으로 바로 붙은 칸이면서 <b>같은 방</b>이에요. 대각선이나 벽 너머는 옆이 아니에요.</li>
+  <li><b>위쪽 / 왼쪽</b>: 줄이 더 위(또는 더 왼쪽)라는 뜻이에요. 바로 붙어 있지 않아도 돼요.</li>
+  <li><b>방에 혼자</b>: 그 방에 다른 사람이 아무도 없어요.</li>
+  <li>방은 흰 굵은 선(벽)으로 나뉘어 있어요. 방 이름은 그 방의 왼쪽 위에 적혀 있어요.</li></ul>
+  <h3>점수 (여럿이 할 때)</h3>
+  <p>먼저 범인을 맞힌 순서대로 3점 · 2점 · 1점 (2명이면 3점 · 1점). 틀린 지목이 ${E.MAX_WRONG}번이면 그 사건에서 탈락해요.</p>
+  <h3>화면 쓰는 법</h3>
+  <ul><li>아래에서 사람을 고르고 칸을 누르면 놓여요. 놓인 사람을 누르면 빠져요. 같은 줄에 둘이 있으면 빨간 테두리로 알려 줘요.</li>
+  <li>"✕ 메모"로 바꾸면 "여긴 아무도 없음" 표시를 할 수 있어요. 단서를 누르면 줄이 그어져요.</li>
+  <li>모두 맞게 놓으면 "모든 단서가 맞아요!"가 떠요. 그다음 범인을 지목하세요.</li></ul>
+  <h3>이 앱에 대해</h3>
+  <p>사건은 책을 옮기지 않고 매번 새로 만들어요. 모든 사건은 답이 하나뿐인지 컴퓨터가 확인해요.</p>`,
+};
+Duo(game);
+})();
+</script>
+</body>
+</html>
