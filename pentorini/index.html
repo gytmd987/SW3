@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>펜토리니</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gowun+Dodum&display=swap">
+<link rel="stylesheet" href="../shared/duo.css?v=cba9785">
+<style>
+/* Layout: the date to reveal on top, the white-and-blue calendar board in the middle, the 12 pieces and five small buttons below. */
+:root {
+  color-scheme: dark;
+  --bg: #0a1730;
+  --panel: rgba(200, 220, 255, .07);
+  --line: rgba(190, 212, 255, .2);
+  --fg: #eff5ff;
+  --muted: #9db0d3;
+  --accent: #ffd23f;
+  --accent-fg: #14213d;
+  --danger: #ff8172;
+  --ok: #86e0a4;
+  --sheet: #13233f;
+  --scrim: rgba(3, 8, 20, .68);
+  --f-display: "Black Han Sans", "Gowun Dodum", sans-serif;
+  --f-body: "Gowun Dodum", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+body { background-color: var(--bg); background-image: linear-gradient(180deg, #17387a, var(--bg) 62%); background-attachment: fixed; }
+.duo-title { color: var(--fg); font-weight: 400; }
+.mark-pt { width: 104px; height: 128px; }
+.pt-top { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font-size: 13px; color: var(--muted); }
+.pt-date { font-family: var(--f-display); font-size: 23px; color: var(--accent); margin-right: auto; }
+.pt-top b { color: var(--fg); font-size: 15px; }
+.pt-top .done { color: var(--ok); }
+.pt-top .timer { color: var(--fg); font-variant-numeric: tabular-nums; }
+/* 판과 조각은 그림(img)이에요. 삼성 인터넷 다크 모드가 색을 다시 칠하지 못하게요. */
+.pt-wrap { position: relative; width: 100%; max-width: max(250px, min(480px, calc((100dvh - 372px) * .79))); margin: 0 auto; }
+.pt-wrap img, .pt-pc img, .pt-float { pointer-events: none; -webkit-user-drag: none; user-select: none; }
+.pt-img { display: block; width: 100%; height: auto; }
+.pt-ghost { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pt-hit { position: absolute; inset: 0; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.pt-float { position: fixed; z-index: 30; left: 0; top: 0; opacity: .8; }
+.pt-tray { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
+.pt-pc { position: relative; height: 54px; padding: 5px; border-radius: 10px; border: 1px solid var(--line); background: rgba(8, 18, 40, .6); touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.pt-pc img { display: block; width: 100%; height: 100%; }
+.pt-pc[aria-pressed=true] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+.pt-pc.used img { opacity: .2; }
+.pt-pc.used::after { content: "✓"; position: absolute; right: 6px; bottom: 1px; font-size: 14px; color: var(--ok); }
+.pt-say { margin: 0; text-align: center; font-size: 14px; min-height: 2.8em; text-wrap: balance; }
+.pt-say em { font-style: normal; color: var(--accent); }
+.pt-say .bad { color: var(--danger); }
+.pt-acts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+.pt-acts .duo-btn { min-width: 0; min-height: 44px; padding: 6px 2px; text-align: center; align-items: center; justify-content: center; }
+.pt-acts .duo-btn b { font-size: 14px; font-weight: 400; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="duo" id="app"></div>
+<div id="layer"></div>
+<script src="../shared/duo.js?v=cba9785"></script>
+<script src="engine.js?v=cba9785"></script>
+<script>
+(() => {
+"use strict";
+const { esc, rnd, store } = DuoUtil;
+const E = window.PTE;
+const U = 20, M = 5, VW = E.W * U + 2 * M, VH = E.H * U + 2 * M;
+// F I L N P T U V W X Y Z
+const COLOR = ["#ff4d4d", "#00b8d9", "#ff8a00", "#8e5bff", "#ff5fa8", "#1fbf5b", "#c98a4b", "#2f7bff", "#00b39b", "#e0318c", "#9acb1a", "#ff6f3c"];
+const deep = (hex, k = .42) => "#" + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, "0")).join("");
+const uri = (inner, vb) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}">${inner}</svg>`)}`;
+const clock = ms => { const s = Math.round(ms / 1000); return s < 60 ? `${s}초` : `${Math.floor(s / 60)}분 ${s % 60}초`; };
+const dateText = d => `${d.m}월 ${d.d}일 ${E.WD[d.w]}요일`;
+
+// 조각 하나: 칸 [행, 열] 목록을 (x, y)에서부터 그려요
+function pieceArt(cells, x, y, p, o = {}) {
+  const has = (r, c) => cells.some(q => q[0] === r && q[1] === c), col = COLOR[p], dk = o.edge || deep(col);
+  let fill = "", thin = "", thick = "", lite = "";
+  cells.forEach(([r, c]) => {
+    const a = x + c * U, b = y + r * U;
+    fill += `<rect x="${a - .1}" y="${b - .1}" width="${U + .2}" height="${U + .2}" fill="${col}"/>`;
+    if (o.hatch) fill += `<rect x="${a}" y="${b}" width="${U}" height="${U}" fill="url(#h)"/>`;
+    if (has(r, c + 1)) thin += `M${a + U} ${b}v${U}`;
+    if (has(r + 1, c)) thin += `M${a} ${b + U}h${U}`;
+    if (!has(r - 1, c)) { thick += `M${a} ${b}h${U}`; lite += `M${a + 1.6} ${b + 1.9}h${U - 3.2}`; }
+    if (!has(r + 1, c)) thick += `M${a} ${b + U}h${U}`;
+    if (!has(r, c - 1)) thick += `M${a} ${b}v${U}`;
+    if (!has(r, c + 1)) thick += `M${a + U} ${b}v${U}`;
+  });
+  return `${fill}<path d="${thin}" stroke="${dk}" stroke-width=".6" opacity=".55"/><path d="${lite}" stroke="#fff" stroke-width="1" opacity=".5" stroke-linecap="round"/><path d="${thick}" stroke="${dk}" stroke-width="1.7" stroke-linecap="round" fill="none"/>`;
+}
+const rc = cs => cs.map(c => [Math.floor(c / E.W), c % E.W]);
+function boardSrc(where, g) {
+  const want = c => (c.k === "m" && c.v === g.date.m) || (c.k === "d" && c.v === g.date.d) || (c.k === "w" && c.v === g.date.w);
+  let s = `<defs><pattern id="h" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.5" height="4" fill="#000" opacity=".26"/></pattern></defs>
+    <rect x=".6" y=".6" width="${VW - 1.2}" height="${VH - 1.2}" rx="6" fill="#1450b8" stroke="#6fa2ff" stroke-width="1.2"/>`;
+  E.CELL.forEach((c, i) => {
+    const x = M + (i % E.W) * U, y = M + Math.floor(i / E.W) * U, t = want(c), red = c.k === "w" && c.v === 6, blue = c.k === "w" && c.v === 5;
+    s += `<rect x="${x + .5}" y="${y + .5}" width="${U - 1}" height="${U - 1}" rx="2" fill="${t ? "#ffd23f" : c.k === "d" ? "#ffffff" : "#dce8ff"}" stroke="${t ? "#a86f00" : "#7d9ad0"}" stroke-width="${t ? 1.3 : .7}"/>
+      <text x="${x + U / 2}" y="${y + U / 2 + (c.han ? -2.6 : .4)}" font-family="Apple SD Gothic Neo, Noto Sans KR, Noto Sans CJK KR, sans-serif" font-weight="700" font-size="${c.k === "m" ? 7 : 8.6}" text-anchor="middle" dominant-baseline="central" fill="${red ? "#d3202f" : blue ? "#1450b8" : "#17294d"}">${E.label(i)}</text>${c.han ? `<text x="${x + U / 2}" y="${y + 15.2}" font-family="Apple SD Gothic Neo, Noto Sans KR, Noto Sans CJK KR, sans-serif" font-weight="700" font-size="5.6" text-anchor="middle" dominant-baseline="central" fill="${red ? "#d3202f" : blue ? "#1450b8" : "#17294d"}">${E.WD[c.v]}</text>` : ""}`;
+  });
+  where.forEach((pos, p) => { const cs = pos && E.cellsOf(p, pos); if (cs) s += pieceArt(rc(cs), M, M, p, { hatch: g.fixed.includes(p) }); });
+  return uri(s, `0 0 ${VW} ${VH}`);
+}
+const ghostSrc = (p, pos, ok) => uri(rc(E.cellsOf(p, pos)).map(([r, c]) => `<rect x="${M + c * U + .8}" y="${M + r * U + .8}" width="${U - 1.6}" height="${U - 1.6}" rx="2" fill="${ok ? COLOR[p] : "#ff2d2d"}" opacity="${ok ? .62 : .3}" stroke="${ok ? "#fff" : "#ff2d2d"}" stroke-width="1.6"/>`).join(""), `0 0 ${VW} ${VH}`);
+function pieceSrc(p, o, square) {
+  const [h, w] = E.dims(p, o), sw = w * U + 2, sh = h * U + 2, S = square ? Math.max(sw, sh, 3.4 * U) : 0;
+  return uri(pieceArt(E.ORI[p][o], 1, 1, p, { edge: "#0a1730" }), square ? `${(sw - S) / 2} ${(sh - S) / 2} ${S} ${S}` : `0 0 ${sw} ${sh}`);
+}
+const MARK = `<img class="mark-pt" alt="" src="${boardSrc(E.solve({ m: 5, d: 14, w: 4 }, () => 0).map((w, p) => (p % 2 ? w : null)), { date: { m: 5, d: 14, w: 4 }, fixed: [] })}">`;
+
+// 조각 가운데 (cx, cy: 칸 단위) 가까이에 놓을 수 있는 자리. cell이 있으면 그 칸을 덮는 자리만
+function findSpot(p, o, cx, cy, where, reach, cell) {
+  const own = E.ownerOf(where.map((w, k) => (k === p ? null : w))), [h, w] = E.dims(p, o), all = [];
+  for (let i = 0; i < E.NC; i++) {
+    const cs = E.cellsOf(p, [o, i]); if (!cs || (cell != null && !cs.includes(cell))) continue;
+    all.push({ i, cs, dist: Math.hypot(i % E.W + w / 2 - cx, Math.floor(i / E.W) + h / 2 - cy) });
+  }
+  all.sort((a, b) => a.dist - b.dist);
+  const near = all.filter(a => a.dist <= reach), ok = near.find(a => a.cs.every(c => own[c] < 0));
+  return { ok: ok ? [o, ok.i] : null, near: near[0] ? [o, near[0].i] : null };
+}
+
+const saveKey = g => "pentorini-board" + (g.solo ? "-solo" : "");
+const canPlay = ctx => ctx.me >= 0 && ctx.g.phase === "solving" && ctx.g.p[ctx.me].done == null && !ctx.g.p[ctx.me].out;
+const save = ctx => store.set(saveKey(ctx.g), { rid: ctx.ui.rid, where: ctx.ui.where, t0: ctx.ui.t0 });
+function change(ctx, next) {                      // 판을 바꾸고 되돌리기에 남겨요
+  const ui = ctx.ui; ui.hist.push(ui.where); ui.where = next; save(ctx);
+  if (next.every(Boolean) && E.check(ctx.g, next)) { ctx.act({ type: "submit", rid: ctx.g.rid, where: next.slice(), ms: Date.now() - ui.t0 }); ctx.toast("완성!"); }
+}
+const withPiece = (where, p, pos) => where.map((w, k) => (k === p ? pos : w));
+
+/* 끌어서 놓기: D가 있는 동안은 화면을 다시 그리지 않아요 */
+let D = null, last = null, noClick = 0;
+const wrapEl = () => document.getElementById("pt-wrap");
+function toCell(x, y) { const b = wrapEl().getBoundingClientRect(), k = VW / b.width; return [((x - b.left) * k - M) / U, ((y - b.top) * k - M) / U]; }
+function down(e, d) { if (D || !e.isPrimary || (e.button || 0) > 0) return; D = Object.assign({ x0: e.clientX, y0: e.clientY, touch: e.pointerType !== "mouse", pid: e.pointerId }, d); }
+function startDrag() {
+  const { ctx, p } = D, ui = ctx.ui, b = wrapEl().getBoundingClientRect(), [h, w] = E.dims(p, D.o), px = b.width / VW * U;
+  D.moved = true; D.from = ui.where[p]; D.base = withPiece(ui.where, p, null); D.pw = w * px; D.ph = h * px;
+  if (D.from) { document.getElementById("pt-img").src = boardSrc(D.base, ctx.g); const r = Math.floor(D.from[1] / E.W), c = D.from[1] % E.W; if (D.kind === "board") { D.gx = b.left + (M / U + c + w / 2) * px - D.x0; D.gy = b.top + (M / U + r + h / 2) * px - D.y0; } }
+  D.float = Object.assign(document.createElement("img"), { className: "pt-float", src: pieceSrc(p, D.o, false), alt: "" });
+  D.float.style.width = D.pw + "px"; document.body.appendChild(D.float);
+}
+document.addEventListener("pointermove", e => {
+  if (!D || e.pointerId !== D.pid) return;
+  if (!D.moved) { if (D.p == null || Math.hypot(e.clientX - D.x0, e.clientY - D.y0) < 9) return; startDrag(); }
+  // 아래에서 끌어올 때는 손가락에 가리지 않게 조각을 조금 위로 띄워요
+  const x = e.clientX + (D.gx || 0), y = e.clientY + (D.gy || 0) - (D.kind === "tray" && D.touch ? D.ph / 2 + 34 : 0);
+  D.float.style.transform = `translate(${x - D.pw / 2}px, ${y - D.ph / 2}px)`;
+  const [cx, cy] = toCell(x, y), f = findSpot(D.p, D.o, cx, cy, D.base, 1.05), show = f.ok || f.near;
+  D.ok = f.ok; D.over = !!show;
+  const gh = document.getElementById("pt-ghost"), k = JSON.stringify([show, !!f.ok]);
+  if (k !== D.gk) { D.gk = k; gh.hidden = !show; if (show) gh.src = ghostSrc(D.p, show, !!f.ok); }
+});
+function end(e, cancel) {
+  if (!D || e.pointerId !== D.pid) return;
+  const d = D, ctx = last && last.g.rid === d.ctx.g.rid ? last : d.ctx, ui = ctx.ui; D = null;
+  if (d.moved) {
+    if (d.kind === "tray") noClick = Date.now();
+    d.float.remove();
+    if (!cancel && canPlay(ctx)) {
+      ui.msg = "";
+      if (d.ok) { ui.sel = null; if (JSON.stringify(d.ok) !== JSON.stringify(d.from)) change(ctx, withPiece(ui.where, d.p, d.ok)); }
+      else if (d.over) { ui.msg = "다른 조각과 겹쳐요"; ui.sel = d.from ? null : d.p; }
+      else { ui.sel = d.p; if (d.from) change(ctx, d.base); }           // 판 밖에 놓으면 빠져요
+    }
+  } else if (!cancel && canPlay(ctx)) {
+    if (d.kind === "board") tapBoard(ctx, d);
+    else { noClick = Date.now(); pick(ctx, d.p); }      // 바로 다시 그려서 click이 안 올 수 있으니 여기서 골라요
+  }
+  ctx.rerender();
+}
+function pick(ctx, p) {
+  const ui = ctx.ui; ui.msg = "";
+  if (ui.where[p]) { ui.sel = p; change(ctx, withPiece(ui.where, p, null)); }
+  else if (ui.sel === p) ui.ori[p] = E.TURN[p][ui.ori[p]];
+  else ui.sel = p;
+}
+document.addEventListener("pointerup", e => end(e, false));
+document.addEventListener("pointercancel", e => end(e, true));
+function tapBoard(ctx, d) {
+  const ui = ctx.ui, own = E.ownerOf(ui.where)[d.cell]; ui.msg = "";
+  if (own >= 0) {
+    if (ctx.g.fixed.includes(own)) { ui.msg = "빗금 친 조각은 처음부터 놓여 있어서 움직일 수 없어요"; return; }
+    ui.sel = own; ui.ori[own] = ui.where[own][0]; change(ctx, withPiece(ui.where, own, null)); return;
+  }
+  if (ui.sel == null) { ui.msg = "먼저 아래에서 조각을 고르세요"; return; }
+  const [cx, cy] = toCell(d.x0, d.y0), f = findSpot(ui.sel, ui.ori[ui.sel], cx, cy, ui.where, 9, d.cell);
+  if (!f.ok) { ui.msg = "이 방향으로는 거기에 들어가지 않아요. 돌리거나 뒤집어 보세요"; return; }
+  const p = ui.sel; ui.sel = null; change(ctx, withPiece(ui.where, p, f.ok));
+}
+
+const game = {
+  id: "pentorini",
+  title: "펜토리니",
+  mark: MARK,
+  tagline: "조각 12개로 달력을 덮어서 오늘의 월·일·요일 세 칸만 남기는 퍼즐이에요.",
+  solo: true,
+  players: [2, 3, 4],
+  options: [
+    { id: "mode", label: "날짜", def: "today", choices: [{ v: "today", label: "오늘 날짜" }, { v: "random", label: "아무 날짜" }] },
+    { id: "given", label: "미리 놓인 조각", def: 0, choices: [{ v: 0, label: "없음 (원작)" }, { v: 3, label: "3개" }, { v: 6, label: "6개 (쉬움)" }] },
+    { id: "rounds", label: "판 수", def: 1, choices: [{ v: 1, label: "1판" }, { v: 3, label: "3판" }, { v: 5, label: "5판" }] },
+  ],
+  holdRender: () => !!D,
+  setup(players, opts, env) { const n = new Date(); return E.setup(players, rnd, Object.assign({}, opts, { solo: !!(env && env.solo), now: { y: n.getFullYear(), m: n.getMonth() + 1, d: n.getDate() } })); },
+  apply(g, seat, a, env) { return E.apply(g, seat, a, env.names, rnd); },
+  result(g, ctx) {
+    if (!g.over || g.phase !== "scored") return null;
+    const N = ctx.names, seats = g.score.map((_, s) => s);
+    if (g.solo) return { title: g.history.some(h => h.p[0].done != null) ? "달력 완성!" : "연습 끝!", html: `<table class="duo-table"><tbody>${g.history.map(h => `<tr><td>${dateText(h.date)}</td><td class="num">${h.p[0].done != null ? clock(h.p[0].done) : "포기"}</td></tr>`).join("")}</tbody></table>` };
+    const best = Math.max(...g.score), top = seats.filter(s => g.score[s] === best);
+    return { title: top.length > 1 ? "무승부!" : `${esc(N[top[0]])} 님 승리!`,
+      html: `<table class="duo-table"><thead><tr><th>날짜</th>${seats.map(s => `<th>${esc(N[s])}</th>`).join("")}</tr></thead><tbody>
+      ${g.history.map(h => `<tr><td>${h.date.m}/${h.date.d}</td>${seats.map(s => `<td class="num">${h.p[s].done != null ? clock(h.p[s].done) : "—"}${h.award[s] ? ` (+${h.award[s]})` : ""}</td>`).join("")}</tr>`).join("")}
+      <tr><td><b>점수</b></td>${seats.map(s => `<td class="num"><b>${g.score[s]}</b></td>`).join("")}</tr></tbody></table>` };
+  },
+  render(ctx) {
+    const g = ctx.g, N = ctx.names, ui = ctx.ui; last = ctx;
+    const spect = ctx.me < 0, me = spect ? 0 : ctx.me, P = g.p[me], seats = g.score.map((_, s) => s), ops = seats.filter(s => s !== me);
+    if (ui.rid !== g.rid) {
+      const old = store.get(saveKey(g), null);
+      ui.rid = g.rid; ui.sel = null; ui.hist = []; ui.msg = ""; ui.ori = new Array(12).fill(0); ui.giveArm = false;
+      if (old && old.rid === g.rid) { ui.where = old.where; ui.t0 = old.t0; ui.where.forEach((w, p) => { if (w) ui.ori[p] = w[0]; }); }
+      else { ui.where = new Array(12).fill(null); g.fixed.forEach(p => { ui.where[p] = g.solution[p]; }); ui.t0 = Date.now(); if (!spect) save(ctx); }
+    }
+    const solving = canPlay(ctx), showSol = !spect && P.done == null && !solving, where = showSol ? g.solution : ui.where;
+    const stat = s => { const x = g.p[s]; return g.phase !== "solving" ? "" : x.done != null ? ` <span class="done">완성</span>` : x.out ? " 포기" : ""; };
+    const top = `<div class="pt-top"><span class="pt-date">${dateText(g.date)}</span>${g.rounds > 1 ? `<span>${g.round}/${g.rounds}판</span>` : ""}
+      ${g.solo ? "" : [me, ...ops].map(s => `<span>${s === me && !spect ? "나" : esc(N[s])} <b>${g.score[s]}</b>${stat(s)}</span>`).join("")}${solving ? `<span class="timer" id="pt-timer"></span>` : ""}</div>`;
+    const board = `<div class="pt-wrap" id="pt-wrap"><img class="pt-img" id="pt-img" alt="${dateText(g.date)}를 남겨야 하는 달력 판" draggable="false" src="${boardSrc(where, g)}" width="${VW}" height="${VH}"><img class="pt-ghost" id="pt-ghost" alt="" hidden>${solving ? `<div class="pt-hit" id="pt-hit"></div>` : ""}</div>`;
+    let body;
+    if (solving) {
+      const own = E.ownerOf(ui.where), left = ui.where.filter(w => !w).length;
+      const hid = [["m", g.date.m, g.date.m + "월"], ["d", g.date.d, g.date.d + "일"], ["w", g.date.w, E.WD[g.date.w] + "요일"]].filter(([k, v]) => E.cellsFor(k, v).every(i => own[i] >= 0)).map(x => x[2]);
+      const say = ui.msg ? `<span class="bad">${esc(ui.msg)}</span>`
+        : hid.length ? `<span class="bad">${hid.join(", ")} 칸이 가려졌어요.</span> 비워 두어야 해요.`
+        : ui.sel != null ? `판을 눌러 놓으세요. 고른 조각을 다시 누르면 돌아가요.`
+        : g.swapped && left === 12 - g.given ? `<em>오늘(7월 31일 토요일)</em>은 이 판에서 답이 없는 딱 하루라서 다른 날짜로 바꿨어요.`
+        : left === 12 - g.given ? `조각으로 다 덮고 <em>노란 칸</em>의 월·일·요일만 남기세요. 조각을 끌거나 눌러서 놓아요.`
+        : `남은 조각 <em>${left}개</em>`;
+      body = `<div class="pt-tray" role="group" aria-label="조각">${ui.where.map((w, p) => `<button class="pt-pc ${w ? "used" : ""}" data-a="pick" data-p="${p}" aria-pressed="${ui.sel === p}" ${g.fixed.includes(p) ? "disabled" : ""} aria-label="${E.NAMES[p]} 모양 조각${w ? ", 놓음" : ""}"><img alt="" draggable="false" src="${pieceSrc(p, ui.ori[p], true)}"></button>`).join("")}</div>
+        <p class="pt-say">${say}</p>
+        <div class="pt-acts"><button class="duo-btn" data-a="turn" ${ui.sel == null ? "disabled" : ""}><b>돌리기</b></button><button class="duo-btn" data-a="flip" ${ui.sel == null ? "disabled" : ""}><b>뒤집기</b></button>
+        <button class="duo-btn" data-a="undo" ${ui.hist.length ? "" : "disabled"}><b>되돌리기</b></button><button class="duo-btn" data-a="clear" ${left < 12 - g.fixed.length ? "" : "disabled"}><b>비우기</b></button>
+        <button class="duo-btn warn" data-a="giveup"><b>${ui.giveArm ? "정말?" : "포기"}</b></button></div>`;
+    } else if (g.phase === "scored") {
+      const h = g.history[g.history.length - 1];
+      body = `<div class="duo-panel"><h2>${dateText(h.date)}</h2>${g.solo ? `<p class="duo-note">${h.p[0].done != null ? `${clock(h.p[0].done)} 만에 완성했어요.` : "판에 보이는 건 여러 답 가운데 하나예요."}</p>`
+        : `<table class="duo-table"><tbody>${seats.map(s => `<tr><td>${esc(N[s])}</td><td class="num">${h.p[s].done != null ? clock(h.p[s].done) : "못 했어요"}</td><td class="num">${h.award[s] ? "+" + h.award[s] : ""}</td></tr>`).join("")}</tbody></table>`}
+        ${g.over || spect ? "" : `<div class="duo-row"><button class="duo-btn primary" data-a="next"><b>다음 날짜</b><span>${g.solo ? "새 문제" : "누르면 모두 바로 시작해요"}</span></button></div>`}</div>`;
+    } else if (!spect) {
+      const wait = ops.filter(s => g.p[s].done == null && !g.p[s].out).map(s => esc(N[s])).join(", ");
+      body = `<p class="pt-say">${P.done != null ? `<em>완성!</em> ${clock(P.done)} 걸렸어요.` : "이번 판은 포기했어요. 판에 보이는 건 여러 답 가운데 하나예요."} ${wait} 님을 기다리는 중…</p>`;
+    } else body = `<p class="pt-say">다른 사람들이 푸는 중이에요</p>`;
+    return top + board + body;
+  },
+  mounted(root, ctx) {
+    clearInterval(game._tick);
+    const el = document.getElementById("pt-timer"), hit = document.getElementById("pt-hit"); if (!el) return;
+    const t0 = ctx.ui.t0, paint = () => { const s = Math.max(0, Math.floor((Date.now() - t0) / 1000)); el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+    paint(); game._tick = setInterval(paint, 1000);
+    hit.addEventListener("pointerdown", e => {
+      const [cx, cy] = toCell(e.clientX, e.clientY), c = Math.min(E.W - 1, Math.max(0, Math.floor(cx))), r = Math.min(E.H - 1, Math.max(0, Math.floor(cy))), cell = r * E.W + c;
+      const ui = ctx.ui, own = E.ownerOf(ui.where)[cell], mine = own >= 0 && !ctx.g.fixed.includes(own), p = mine ? own : own < 0 ? ui.sel : null;
+      down(e, { ctx, kind: "board", cell, p, o: p == null ? 0 : mine ? ui.where[p][0] : ui.ori[p] });
+    });
+    root.querySelectorAll(".pt-pc:not(:disabled)").forEach(b => b.addEventListener("pointerdown", e => { const p = +b.dataset.p; down(e, { ctx, kind: "tray", p, o: ctx.ui.ori[p] }); }));
+  },
+  onClick(el, ctx) {
+    const g = ctx.g, ui = ctx.ui, a = el.dataset.a;
+    if (a === "next") { ctx.act({ type: "next" }); return; }
+    if (!canPlay(ctx) || (a === "pick" && Date.now() - noClick < 350)) return;
+    ui.msg = "";
+    if (a === "pick") pick(ctx, +el.dataset.p);      // 키보드로 누를 때
+    else if (a === "turn" && ui.sel != null) ui.ori[ui.sel] = E.TURN[ui.sel][ui.ori[ui.sel]];
+    else if (a === "flip" && ui.sel != null) ui.ori[ui.sel] = E.FLIP[ui.sel][ui.ori[ui.sel]];
+    else if (a === "undo") { const h = ui.hist.pop(); if (h) { ui.where = h; ui.sel = null; h.forEach((w, p) => { if (w) ui.ori[p] = w[0]; }); save(ctx); } }
+    else if (a === "clear") { ui.sel = null; change(ctx, ui.where.map((w, p) => (g.fixed.includes(p) ? w : null))); }
+    else if (a === "giveup") {
+      if (!ui.giveArm) { ui.giveArm = true; setTimeout(() => { ui.giveArm = false; ctx.rerender(); }, 3000); }
+      else { ui.giveArm = false; ctx.act({ type: "giveup", rid: g.rid }); return; }
+    }
+    ctx.rerender();
+  },
+  changed(prev, g, ctx) {
+    if (g.round > prev.round) ctx.toast(`${dateText(g.date)} 시작!`);
+    else if (g.order.length > prev.order.length && g.order[g.order.length - 1] !== ctx.me) ctx.toast(`${ctx.names[g.order[g.order.length - 1]]} 님이 완성했어요!`);
+  },
+  rules: `
+  <p>매일 오늘 날짜를 맞추는 달력 퍼즐 <b>펜토리니(Pentorini)</b>를 옮겨 온 게임이에요. 혼자 풀거나 2~4명이 같은 날짜를 누가 먼저 푸는지 겨뤄요.</p>
+  <h3>목표</h3>
+  <p>조각 12개를 <b>모두</b> 판에 놓아서 목표 날짜의 <b>월, 일, 요일</b> 세 칸만 보이게 남겨요. 판은 63칸이고 조각은 5칸씩 60칸이라 딱 세 칸이 남아요.</p>
+  <h3>규칙</h3>
+  <ul><li>조각은 돌려도 되고 뒤집어도 돼요. 겹치거나 판 밖으로 나가면 안 돼요.</li>
+  <li><b>25~30일</b>과 <b>요일</b>은 판에 두 칸씩 있어요. 둘 중 <b>아무 쪽이나 하나만</b> 남기면 되고, 나머지 하나는 덮어야 해요.</li>
+  <li>맨 아랫줄 한자 月火水木金土日은 월화수목금토일이에요. 예를 들어 화요일이면 윗줄 "화"나 아랫줄 "火" 중 하나만 남기면 돼요.</li>
+  <li>답은 보통 여러 개예요. 어떤 방법이든 맞으면 완성이에요.</li></ul>
+  <h3>점수 (여럿이 할 때)</h3>
+  <p>먼저 완성한 순서대로 점수를 받아요. 2명이면 3·1점, 3명 이상이면 3·2·1점이고, 포기하면 0점이에요.</p>
+  <h3>화면 쓰는 법</h3>
+  <ul><li><b>끌어서</b>: 아래 조각이나 판 위의 조각을 끌어서 원하는 자리에 놓아요. 판 밖에 놓으면 빠져요.</li>
+  <li><b>눌러서</b>: 조각을 고르고 판을 누르면 그 칸을 덮으며 놓여요. 판에 놓인 조각을 누르면 다시 빠져요.</li>
+  <li>고른 조각을 다시 누르면 90° 돌아가요. "뒤집기"는 좌우로 뒤집어요.</li>
+  <li>풀던 판은 저장돼서 나갔다 와도 이어서 할 수 있어요. 시간은 계속 흘러요.</li></ul>
+  <h3>이 앱에서 정한 것</h3>
+  <ul><li>"미리 놓인 조각"은 쉽게 하고 싶을 때 쓰는 옵션이에요. 원작에는 없어요.</li>
+  <li>요일과 월은 한글로 적었어요.</li>
+  <li>"7월 31일 토요일"은 답이 없는 유일한 날이라 다른 날짜로 바꿔서 내요.</li></ul>`,
+};
+Duo(game);
+})();
+</script>
+</body>
+</html>
