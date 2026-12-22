@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>오비토</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gowun+Dodum&display=swap">
+<link rel="stylesheet" href="../shared/duo.css?v=dev">
+<style>
+/* Layout: the 4×4 orbit board fills the width with its button in the middle; each player's unplayed marbles sit above and below it. */
+:root {
+  color-scheme: dark;
+  --bg: #0e1518;
+  --panel: rgba(200, 235, 240, .06);
+  --line: rgba(190, 230, 235, .18);
+  --fg: #ecf5f5;
+  --muted: #93abad;
+  --accent: #35d0c0;
+  --accent-fg: #04211e;
+  --danger: #ff7a6b;
+  --ok: #8fe0a0;
+  --sheet: #16211f;
+  --scrim: rgba(2, 8, 8, .65);
+  --f-display: "Black Han Sans", "Gowun Dodum", sans-serif;
+  --f-body: "Gowun Dodum", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+body { background-color: var(--bg); background-image: radial-gradient(110% 70% at 50% 0%, #17302f, var(--bg)); background-attachment: fixed; }
+.duo-title { color: var(--accent); font-weight: 400; }
+.mark-ob { width: 116px; height: 116px; }
+.ob-who { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); min-height: 30px; }
+.ob-who b { font-family: var(--f-display); font-weight: 400; font-size: 18px; color: var(--fg); }
+.ob-who .turn { margin-left: auto; font-size: 12px; padding: 2px 10px; border-radius: 999px; background: var(--accent); color: var(--accent-fg); }
+.ob-left { display: flex; gap: 3px; }
+.ob-left img { width: 17px; height: 17px; display: block; }
+.ob-left img.used { opacity: .15; }
+/* 판과 구슬은 그림(img)이에요. 삼성 인터넷 다크 모드가 색을 다시 칠하지 못하게요. */
+.ob-board { position: relative; width: 100%; max-width: 480px; margin: 0 auto; aspect-ratio: 1; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.ob-board img { pointer-events: none; -webkit-user-drag: none; }
+.ob-bg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.ob-m { position: absolute; width: 18%; height: 18%; margin: -9% 0 0 -9%; }
+.ob-m.hint { opacity: .92; }
+.ob-cell { position: absolute; width: 23%; height: 23%; margin: -11.5% 0 0 -11.5%; padding: 0; border: none; background: transparent; border-radius: 50%; }
+.ob-go { position: absolute; left: 50%; top: 50%; width: 14%; height: 14%; margin: -7% 0 0 -7%; padding: 0; border: none; background: transparent; border-radius: 50%; }
+.ob-go img { width: 100%; height: 100%; display: block; }
+.ob-go:disabled { opacity: .45; }
+.ob-go:not(:disabled) { animation: ob-pulse 1.1s ease-in-out infinite; }
+@keyframes ob-pulse { 50% { transform: scale(1.14); } }
+.ob-say { margin: 0; text-align: center; font-size: 14px; min-height: 3em; text-wrap: balance; }
+.ob-say em { font-style: normal; color: var(--accent); }
+.ob-say .bad { color: var(--danger); }
+.ob-acts { display: flex; gap: 8px; }
+.ob-acts .duo-btn { flex: 1; }
+.ob-acts .duo-btn.primary { flex: 2; }
+@media (prefers-reduced-motion: reduce) { .ob-go:not(:disabled) { animation: none; } }
+</style>
+</head>
+<body>
+<div class="duo" id="app"></div>
+<div id="layer"></div>
+<script src="../shared/duo.js?v=dev"></script>
+<script src="engine.js?v=dev"></script>
+<script>
+(() => {
+"use strict";
+const { esc } = DuoUtil;
+const E = window.OBE;
+// 칸 가운데 좌표 (판의 %)
+const X = i => 14 + (i & 3) * 24, Y = i => 14 + (i >> 2) * 24;
+const uri = (inner, vb) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}">${inner}</svg>`)}`;
+const marbleSrc = [["#ffffff", "#e9e4d8", "#a79f8c"], ["#ffb08a", "#f0522d", "#8f2208"]].map(([a, b, c]) => uri(`<defs><radialGradient id="g" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="${a}"/><stop offset=".45" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></radialGradient></defs><circle cx="50" cy="50" r="46" fill="url(#g)"/><ellipse cx="36" cy="28" rx="13" ry="8" fill="#fff" opacity=".75" transform="rotate(-30 36 28)"/>`, "0 0 100 100"));
+const goSrc = uri(`<circle cx="50" cy="50" r="47" fill="#0a5f57"/><circle cx="50" cy="46" r="43" fill="#35d0c0"/><path d="M30 52a21 21 0 1 0 8-19" fill="none" stroke="#04211e" stroke-width="8" stroke-linecap="round"/><path d="M28 24l4 17 16-7z" fill="#04211e"/>`, "0 0 100 100");
+// 판: 고리 두 개의 길과 반시계 방향 화살표
+const BG = (() => {
+  const ring = (a, b, r) => `<rect x="${a}" y="${a}" width="${b - a}" height="${b - a}" rx="${r}" fill="none" stroke="#1f7068" stroke-width="3.2"/><rect x="${a}" y="${a}" width="${b - a}" height="${b - a}" rx="${r}" fill="none" stroke="#0c2c2a" stroke-width="1.8"/>`;
+  const ar = (x, y, d) => `<path d="M-1.6 -1.7L1.6 0L-1.6 1.7Z" transform="translate(${x} ${y}) rotate(${d})" fill="#5fe3d4"/>`;
+  let s = `<rect x="1" y="1" width="98" height="98" rx="13" fill="#123b39" stroke="#2c8a80" stroke-width="1.2"/>` + ring(14, 86, 8) + ring(38, 62, 6);
+  for (let i = 0; i < 16; i++) s += `<circle cx="${X(i)}" cy="${Y(i)}" r="9.7" fill="#0b2422" stroke="#3ba99d" stroke-width=".7"/>`;
+  [26, 50, 74].forEach(p => { s += ar(p, 14, 180) + ar(14, p, 90) + ar(p, 86, 0) + ar(86, p, -90); });
+  return uri(s, "0 0 100 100");
+})();
+const marble = (id, i, cls = "") => `<img class="ob-m ${cls}" data-id="${id}" alt="" draggable="false" src="${marbleSrc[E.owner(id)]}" style="left:${X(i)}%;top:${Y(i)}%">`;
+const overlay = inner => `<img class="ob-bg" alt="" draggable="false" src="${uri(inner, "0 0 100 100")}">`;
+const MARK = `<img class="mark-ob" alt="" src="${uri(`<rect x="1" y="1" width="98" height="98" rx="13" fill="#123b39" stroke="#2c8a80" stroke-width="1.4"/>${Array.from({ length: 16 }, (_, i) => `<circle cx="${X(i)}" cy="${Y(i)}" r="9.5" fill="${{ 3: "#f4efe4", 6: "#f4efe4", 9: "#f4efe4", 12: "#f4efe4", 1: "#f0522d", 8: "#f0522d", 14: "#f0522d" }[i] || "#0b2422"}" stroke="#3ba99d" stroke-width=".7"/>`).join("")}<circle cx="50" cy="50" r="6.5" fill="#35d0c0"/>`, "0 0 100 100")}">`;
+
+/* 움직임: 판이 바뀌면 [이전 판 → 놓은 판 → 돌아간 판 …]을 차례로 보여 줘요 */
+const STAGE = 420, TURN = 460, HOLD = 170;
+const calm = () => window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+function timeline(g, from) {            // from: 0 = 상대 수(옮기기부터), 1 = 내 수(이미 놓은 걸 봤으니 돌기부터)
+  const t = [0]; for (let k = from + 1; k < g.frames.length; k++) t.push(t[t.length - 1] + HOLD + (k === 1 ? STAGE : TURN));
+  return t;
+}
+function play(root, g, an) {
+  const t = timeline(g, an.from), total = t[t.length - 1], fr = g.frames.slice(an.from), at = Date.now() - an.t0;
+  root.querySelectorAll(".ob-m").forEach(el => {
+    if (!el.animate) return;
+    const id = +el.dataset.id, cells = fr.map(b => b.indexOf(id)), kf = [];
+    cells.forEach((c, k) => {
+      const i = c >= 0 ? c : cells.find(v => v >= 0), p = { left: X(i) + "%", top: Y(i) + "%", transform: c >= 0 ? "scale(1)" : "scale(0)" };
+      if (k) kf.push(Object.assign({ offset: t[k] / total }, p));
+      if (k < cells.length - 1) kf.push(Object.assign({ offset: (t[k] + (k ? HOLD : 0)) / total, easing: "ease-in-out" }, p));
+    });
+    const a = el.animate(kf, { duration: total, fill: "backwards" }); a.currentTime = Math.max(0, at);
+  });
+}
+
+const game = {
+  id: "orbito",
+  title: "오비토",
+  mark: MARK,
+  tagline: "구슬을 놓고 버튼을 누르면 판 전체가 한 칸씩 돌아가요. 돌아간 뒤에 내 구슬 네 개가 한 줄이면 이겨요.",
+  setup(players, opts, env) { const prev = env && env.prev; return E.setup(prev ? 1 - prev.first : (Math.random() < .5 ? 0 : 1)); },
+  apply(g, seat, a, env) { return E.apply(g, seat, a, env.names); },
+  result(g, ctx) {
+    if (g.winner == null || ctx.ui.anim) return null;       // 도는 모습이 끝난 뒤에 결과를 보여 줘요
+    const N = ctx.names, tie = g.winner === "tie";
+    const why = tie ? (g.lines.length ? "둘의 줄이 동시에 완성됐어요." : "끝까지 돌려도 한 줄이 나오지 않았어요.")
+      : g.extra ? `판이 가득 찬 뒤 ${g.extra}번 더 돌렸을 때 한 줄이 됐어요.`
+      : g.last.seat === g.winner ? "돌아간 뒤 네 개가 한 줄이 됐어요." : `${esc(N[g.last.seat])} 님이 돌린 버튼이 상대의 줄을 만들어 줬어요!`;
+    return { title: tie ? "무승부!" : `${esc(N[g.winner])} 님 승리!`, html: `<p class="sub" style="text-align:center;margin:0">${why}</p>` };
+  },
+  render(ctx) {
+    const g = ctx.g, N = ctx.names, ui = ctx.ui;
+    const me = ctx.me < 0 ? 0 : ctx.me, op = 1 - me, spect = ctx.me < 0;
+    if (ui.key !== g.moves) {
+      const step = ui.key != null && g.moves === ui.key + 1 && !calm();
+      ui.anim = step ? { t0: Date.now(), from: !spect && g.last.seat === me ? 1 : 0 } : null;
+      ui.key = g.moves; ui.sel = null; ui.mv = null; ui.put = null; ui.msg = "";
+      clearTimeout(ui.timer);
+      if (ui.anim) { const t = timeline(g, ui.anim.from); ui.timer = setTimeout(() => { ui.anim = null; ctx.rerender(); }, t[t.length - 1] + 250); }
+    }
+    const busy = !!ui.anim, myTurn = !spect && g.turn === me && g.winner == null && !busy;
+    const b = myTurn ? E.stage(g, me, ui.mv, ui.put) || g.board : g.board;
+    const targets = myTurn && ui.sel != null ? E.adj(ui.sel).filter(i => b[i] === E.EMPTY) : [];
+
+    let under = "", over = "";
+    targets.forEach(i => { under += `<circle cx="${X(i)}" cy="${Y(i)}" r="4" fill="#35d0c0"/><circle cx="${X(i)}" cy="${Y(i)}" r="8.6" fill="none" stroke="#35d0c0" stroke-width="1" stroke-dasharray="2.4 1.8"/>`; });
+    if (myTurn && ui.mv) under += `<circle cx="${X(ui.mv.from)}" cy="${Y(ui.mv.from)}" r="8.4" fill="none" stroke="#ffd35c" stroke-width=".9" stroke-dasharray="2 1.8"/>`;
+    const ring = (i, col, w = 1.3) => { over += `<circle cx="${X(i)}" cy="${Y(i)}" r="9.7" fill="none" stroke="${col}" stroke-width="${w}"/>`; };
+    if (!busy) {
+      if (g.winner == null && g.last) { const i = b.indexOf(g.last.id); if (i >= 0 && ui.put == null && ui.sel == null) ring(i, "#ffd35c"); }
+      if (ui.sel != null) ring(ui.sel, "#35d0c0", 1.6);
+      if (ui.put != null) ring(ui.put, "#35d0c0", 1.6);
+      g.lines.forEach(l => { over += `<line x1="${X(l[0])}" y1="${Y(l[0])}" x2="${X(l[3])}" y2="${Y(l[3])}" stroke="#0b2422" stroke-width="4.4" stroke-linecap="round"/><line x1="${X(l[0])}" y1="${Y(l[0])}" x2="${X(l[3])}" y2="${Y(l[3])}" stroke="#ffd35c" stroke-width="2.6" stroke-linecap="round"/>`; });
+    }
+    const marbles = b.map((id, i) => (id === E.EMPTY ? "" : marble(id, i))).join("");
+    const what = id => id === E.EMPTY ? "빈칸" : esc(N[E.owner(id)]) + " 구슬";
+    const cells = myTurn ? b.map((id, i) => `<button class="ob-cell" data-a="cell" data-i="${i}" style="left:${X(i)}%;top:${Y(i)}%" aria-label="${(i >> 2) + 1}행 ${(i & 3) + 1}열, ${what(id)}"></button>`).join("") : "";
+    const board = `<div class="ob-board" id="ob-board"><img class="ob-bg" alt="" draggable="false" src="${BG}">${under ? overlay(under) : ""}${marbles}${over ? overlay(over) : ""}${cells}
+      <button class="ob-go" data-a="go" ${myTurn && ui.put != null ? "" : "disabled"} aria-label="버튼 눌러 돌리기"><img alt="" src="${goSrc}"></button></div>`;
+
+    const who = s => `<div class="ob-who"><b>${s === me && !spect ? "나 (" + esc(N[s]) + ")" : esc(N[s])}</b><span class="ob-left" aria-label="남은 구슬 ${g.left[s]}개">${Array.from({ length: E.MARBLES }, (_, k) => `<img alt="" class="${k < g.left[s] ? "" : "used"}" src="${marbleSrc[s]}">`).join("")}</span>${g.turn === s && g.winner == null ? `<span class="turn">차례</span>` : ""}</div>`;
+    let say;
+    if (busy) say = g.extra ? "판이 가득 찼어요. 한 줄이 나올 때까지 계속 돌려요…" : "빙글…";
+    else if (g.winner != null) say = g.winner === "tie" ? "무승부예요" : `<em>${esc(N[g.winner])}</em> 님이 네 개를 한 줄로 만들었어요!`;
+    else if (spect) say = `${esc(N[g.turn])} 님 차례`;
+    else if (!myTurn) say = `${esc(N[op])} 님이 고민 중이에요…`;
+    else if (ui.msg) say = `<span class="bad">${esc(ui.msg)}</span>`;
+    else if (ui.sel != null) say = `상대 구슬을 <em>옆 빈칸</em>으로 옮기세요. 다시 누르면 취소돼요`;
+    else if (ui.put != null) say = `가운데 <em>버튼</em>을 누르면 모두 한 칸씩 돌아가요. 다른 빈칸을 누르면 자리를 바꿔요`;
+    else if (ui.mv) say = "이제 빈칸을 눌러 <em>내 구슬</em>을 놓으세요";
+    else say = g.moves ? "빈칸을 눌러 <em>내 구슬</em>을 놓으세요. 그 전에 <em>상대 구슬</em>을 한 칸 옮겨도 돼요" : "빈칸을 눌러 <em>내 구슬</em>을 놓으세요";
+    const acts = !spect && g.winner == null ? `<div class="ob-acts"><button class="duo-btn" data-a="undo" ${myTurn && (ui.put != null || ui.mv) ? "" : "disabled"}><b>되돌리기</b><span>버튼 누르기 전까지</span></button>
+      <button class="duo-btn primary" data-a="go" ${myTurn && ui.put != null ? "" : "disabled"}><b>버튼 눌러 돌리기 ↺</b><span>모두 한 칸씩 · 차례 끝</span></button></div>` : "";
+    return `${who(op)}${board}${who(me)}<p class="ob-say">${say}</p>${acts}`;
+  },
+  mounted(root, ctx) { if (ctx.ui.anim) play(root, ctx.g, ctx.ui.anim); },
+  onClick(el, ctx) {
+    const g = ctx.g, ui = ctx.ui, a = el.dataset.a, me = ctx.me;
+    if (me < 0 || g.turn !== me || g.winner != null || ui.anim) return;
+    ui.msg = "";
+    if (a === "go") { if (ui.put != null) ctx.act({ type: "turn", mv: ui.mv, put: ui.put }); return; }
+    if (a === "undo") { if (ui.put != null) ui.put = null; else ui.mv = null; ui.sel = null; ctx.rerender(); return; }
+    if (a !== "cell") return;
+    const i = +el.dataset.i, b = E.stage(g, me, ui.mv, ui.put), id = b[i];
+    if (ui.sel != null) {
+      if (id === E.EMPTY && E.adj(ui.sel).includes(i)) { ui.mv = { from: ui.sel, to: i }; ui.sel = null; }
+      else if (i === ui.sel) ui.sel = null;
+      else if (id !== E.EMPTY && E.owner(id) !== me) ui.sel = i;
+      else ui.msg = "위·아래·왼쪽·오른쪽으로 바로 옆 빈칸에만 옮길 수 있어요";
+    } else if (i === ui.put) ui.put = null;
+    else if (id === E.EMPTY) ui.put = i;
+    else if (E.owner(id) === me) ui.msg = "내 구슬은 옮길 수 없어요";
+    else if (ui.put != null) ui.msg = "상대 구슬은 내 구슬을 놓기 전에 옮겨요. 되돌리기를 먼저 누르세요";
+    else if (ui.mv) ui.msg = "상대 구슬은 한 차례에 하나만 옮길 수 있어요";
+    else if (!E.adj(i).some(j => b[j] === E.EMPTY)) ui.msg = "옆에 빈칸이 없어서 옮길 수 없어요";
+    else ui.sel = i;
+    ctx.rerender();
+  },
+  changed(prev, g, ctx) {
+    if (g.moves > prev.moves && g.last && g.last.mv && g.last.seat !== ctx.me && ctx.me >= 0) ctx.toast(`${ctx.names[g.last.seat]} 님이 내 구슬을 한 칸 옮겼어요`);
+  },
+  rules: `
+  <p>4×4 판에서 내 구슬 <b>네 개를 한 줄</b>로 만들면 이기는 2인 게임이에요. 그런데 차례마다 판 위의 구슬이 <b>전부 한 칸씩 돌아가요.</b> 한 판 10분쯤 걸려요.</p>
+  <h3>준비</h3>
+  <p>각자 구슬 8개를 가져요. 판은 비어 있어요. 첫 판의 선은 무작위, "한 판 더"는 번갈아 먼저 해요.</p>
+  <h3>내 차례</h3>
+  <ol><li><b>상대 구슬 옮기기 (안 해도 돼요)</b>: 상대 구슬 하나를 위·아래·왼쪽·오른쪽 바로 옆 빈칸으로 한 칸 옮겨요. 대각선은 안 돼요.</li>
+  <li><b>내 구슬 놓기</b>: 내 구슬 하나를 아무 빈칸에 놓아요.</li>
+  <li><b>버튼 누르기</b>: 모든 구슬이 <b>반시계 방향</b>으로 한 칸씩 움직여요. 바깥 고리 12칸과 안쪽 고리 4칸이 따로 돌아요.</li></ol>
+  <h3>승리</h3>
+  <ul><li><b>돌아간 뒤에</b> 가로·세로·대각선으로 네 개가 한 줄이면 이겨요. 버튼을 누르기 전의 줄은 소용없어요.</li>
+  <li>내가 누른 버튼으로 <b>상대의 줄이 완성되면 상대가 이겨요.</b></li>
+  <li>둘의 줄이 동시에 완성되면 무승부예요.</li>
+  <li>구슬 16개를 다 놓아도 줄이 없으면 버튼을 <b>최대 5번 더</b> 눌러요 (자동으로 돌아가요). 먼저 줄이 나온 사람이 이기고, 끝까지 없으면 무승부예요.</li></ul>
+  <h3>화면 쓰는 법</h3>
+  <ul><li>빈칸을 누르면 내 구슬이 놓이고, 상대 구슬을 누르면 옮길 수 있는 옆 칸이 보여요.</li>
+  <li>버튼을 누르기 전에는 "되돌리기"로 얼마든지 바꿀 수 있어요.</li>
+  <li>판의 작은 화살표가 도는 방향이에요. 노란 테두리는 방금 놓인 구슬이에요.</li></ul>`,
+};
+Duo(game);
+})();
+</script>
+</body>
+</html>
