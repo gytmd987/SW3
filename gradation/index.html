@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>그라데이션</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gowun+Dodum&display=swap">
+<link rel="stylesheet" href="../shared/duo.css?v=70d8316">
+<style>
+/* Layout: opponent's boxes on top (shade only), the two played boxes face each other in the middle, my numbered boxes below. */
+:root {
+  color-scheme: dark;
+  --bg: #2a1626;
+  --panel: rgba(255, 225, 235, .07);
+  --line: rgba(255, 215, 230, .2);
+  --fg: #fbf1f3;
+  --muted: #c3a5b4;
+  --accent: #ff9d6c;
+  --accent-fg: #35120a;
+  --danger: #ff8080;
+  --ok: #8fe0a0;
+  --bg2: #3a2134;
+  --sheet: #361d30;
+  --scrim: rgba(15, 4, 12, .68);
+  --f-display: "Black Han Sans", "Gowun Dodum", sans-serif;
+  --f-body: "Gowun Dodum", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+body { background-color: var(--bg); background-image: radial-gradient(110% 60% at 50% 38%, #64324f, var(--bg)); background-attachment: fixed; }
+.duo-title { color: var(--accent); font-weight: 400; }
+.duo-btn b, .duo-hero h1, .duo-panel h2, .duo-sheet h2, .duo-sheet h3 { font-weight: 400; }
+.mark-gr { width: 210px; height: 54px; }
+#duo-game { display: flex; flex-direction: column; gap: 12px; }
+.gr-who { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); min-height: 30px; }
+.gr-who b { font-family: var(--f-display); font-weight: 400; font-size: 18px; color: var(--fg); }
+.gr-who .lead { font-size: 12px; padding: 1px 9px; border-radius: 999px; border: 1px solid var(--line); }
+.gr-who .pt { margin-left: auto; font-family: var(--f-display); font-size: 28px; line-height: 1; color: var(--fg); }
+.gr-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.gr-b { position: relative; display: block; width: 100%; padding: 0; border: none; background: transparent; border-radius: 10px; }
+.gr-b img { width: 100%; display: block; -webkit-user-drag: none; pointer-events: none; }
+.gr-b:disabled { opacity: 1; }
+.gr-b.used img { opacity: .4; }
+.gr-b.sel { transform: translateY(-8px); outline: 3px solid var(--accent); outline-offset: 1px; }
+.gr-mid { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); padding: 10px 12px 12px; }
+.gr-slot { text-align: center; font-size: 13px; color: var(--muted); min-width: 0; }
+.gr-slot .pic { position: relative; width: 100%; max-width: 112px; margin: 0 auto 2px; }
+.gr-slot .pic img { width: 100%; display: block; }
+.gr-slot .pic .open { position: absolute; inset: 0; }
+.gr-slot.win .nm { color: var(--accent); }
+.gr-slot .nm { overflow-wrap: anywhere; }
+.gr-vs { text-align: center; font-family: var(--f-display); font-size: 17px; min-width: 74px; }
+.gr-vs small { display: block; font-family: var(--f-body); font-size: 12px; color: var(--muted); }
+.anim .shut { animation: gr-shut .3s ease-in .8s both; }
+.anim .open { animation: gr-open .45s cubic-bezier(.3, 1.6, .5, 1) 1.05s both; }
+.anim .res { animation: gr-fade .3s ease 1.5s both; }
+@keyframes gr-shut { 0% { transform: none; } 40% { transform: rotate(-4deg); } 70% { transform: rotate(4deg); } 100% { transform: scale(1.05); } }
+@keyframes gr-open { from { opacity: 0; transform: scale(.75); } to { opacity: 1; transform: none; } }
+@keyframes gr-fade { from { opacity: 0; } to { opacity: 1; } }
+.gr-say { margin: 0; text-align: center; font-size: 14.5px; min-height: 3em; text-wrap: balance; }
+.gr-say em { font-style: normal; color: var(--accent); }
+.gr-pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.gr-num { position: relative; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); font-family: var(--f-display); font-size: 24px; padding: 8px 0 20px; }
+.gr-num span { position: absolute; left: 0; right: 0; bottom: 4px; font-family: var(--f-body); font-size: 11.5px; color: var(--muted); }
+.gr-num:disabled { opacity: .32; }
+.gr-sum { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; color: var(--muted); }
+.gr-sum b { font-family: var(--f-display); font-weight: 400; font-size: 24px; color: var(--fg); }
+.gr-h { margin: 4px 0 0; font-family: var(--f-display); font-weight: 400; font-size: 15px; }
+.gr-tab { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: space-between; font-size: 13px; color: var(--muted); }
+.gr-tab .p { border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; }
+.gr-tab .p.on { border-color: var(--accent); color: var(--fg); }
+.gr-past { border: 1px solid var(--line); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.gr-past .gr-row { max-width: 300px; }
+@media (prefers-reduced-motion: reduce) { .anim .shut, .anim .open, .anim .res { animation: none; } }
+</style>
+</head>
+<body>
+<div class="duo" id="app"></div>
+<div id="layer"></div>
+<script src="../shared/duo.js?v=70d8316"></script>
+<script src="engine.js?v=70d8316"></script>
+<script>
+(() => {
+"use strict";
+const { esc, josa, store } = DuoUtil;
+const E = window.GRE;
+const uri = (inner, vb) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}">${inner}</svg>`)}`;
+/* 통 그림. 삼성 인터넷 다크 모드가 색을 다시 칠하지 못하게 전부 img로 그려요.
+   [앞면, 윗면, 옆면, 테두리, 글자] — 검정 · 진회색 · 연회색 · 흰색 */
+const COL = [["#141216", "#2f2b33", "#050406", "#8d8494", "#ffffff"], ["#5b5963", "#777580", "#403e47", "#2a2830", "#ffffff"], ["#b0aeb8", "#cbc9d2", "#8b8994", "#5b5963", "#1c1a20"], ["#fbfafc", "#ffffff", "#d3d0d9", "#8b8994", "#1c1a20"]];
+const cache = {};
+function box(sh, txt, open) {
+  const k = sh + "|" + txt + "|" + (open ? 1 : 0); if (cache[k]) return cache[k];
+  const [f, t, s, e, ink] = COL[sh], st = `stroke="${e}" stroke-width="2.4" stroke-linejoin="round"`;
+  const num = (x, y, z, c) => `<text x="${x}" y="${y}" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="${z}" text-anchor="middle" fill="${c}">${txt}</text>`;
+  if (open) return (cache[k] = uri(`<path d="M8 62L22 48H94V94L80 108H8Z" fill="${s}" ${st}/><path d="M8 62L22 48H94L80 62Z" fill="#000" opacity=".55"/>
+    <path d="M22 18L31 9H77V55L68 64H22Z" fill="#e8c088" stroke="#7d4a1c" stroke-width="2"/><path d="M68 18L77 9V55L68 64Z" fill="#c3925a"/><rect x="22" y="18" width="46" height="46" fill="#fbe3bd" stroke="#7d4a1c" stroke-width="2"/>${num(45, 55, 40, "#6a1f14")}
+    <path d="M8 62H80V108H8Z" fill="${f}" ${st}/><path d="M80 62L94 48V94L80 108Z" fill="${s}" ${st}/>`, "0 0 102 114"));
+  return (cache[k] = uri(`<path d="M8 36L22 22H94L80 36Z" fill="${t}" ${st}/><path d="M80 36L94 22V94L80 108Z" fill="${s}" ${st}/><rect x="8" y="36" width="72" height="72" fill="${f}" ${st}/><path d="M8 50H80L94 36" fill="none" stroke="${e}" stroke-width="1.6"/><path d="M42 29H60" stroke="${e}" stroke-width="4" stroke-linecap="round"/>${txt === "" ? "" : num(44, 95, 44, ink)}`, "0 0 102 114"));
+}
+const MARK = `<img class="mark-gr" alt="" src="${uri([0, 1, 2, 3, 2, 1, 0].map((s, i) => { const [f, t, d, e] = COL[s]; return `<g transform="translate(${i * 40 + 3} 6)"><path d="M0 12L8 4H36L28 12Z" fill="${t}" stroke="${e}"/><path d="M28 12L36 4V40L28 48Z" fill="${d}" stroke="${e}"/><rect y="12" width="28" height="36" fill="${f}" stroke="${e}"/></g>`; }).join(""), "0 0 284 62")}">`;
+const HOLD = 3000;                                          // 통을 여는 장면을 보여 주는 시간
+const same = [0, 1, 2, 3, 4, 5, 6];
+const nameOf = (ctx, i) => ctx.names[i] || "컴퓨터";
+const plain = (sh, txt, o = {}) => `<${o.a ? "button" : "div"} class="gr-b ${o.cls || ""}" ${o.a ? `data-a="${o.a}" data-i="${o.i}" ${o.off ? "disabled" : ""}` : ""} ${o.a ? "" : `role="img"`} aria-label="${E.SHADES[sh]} 통${txt === "" ? "" : ", 숫자 " + txt}${o.cls && o.cls.includes("used") ? ", 이미 냄" : ""}"><img alt="" draggable="false" src="${box(sh, txt)}"></${o.a ? "button" : "div"}>`;
+// 상대 통: 왼쪽·오른쪽 어디 있던 통인지 드러나지 않게 색끼리 모아서 보여 줘요
+function theirs(d, k, shown) {
+  const got = [[], [], [], []]; d.rounds.slice(0, shown).forEach(r => got[r.sh[k]].push(r.v[k]));
+  const pend = d.out && d.out.side === k && shown === d.rounds.length ? E.shade(d.out.i) : -1;
+  return `<div class="gr-row">${[0, 0, 1, 1, 2, 2, 3].map((sh, i, a) => { const n = a.slice(0, i).filter(x => x === sh).length, v = got[sh][n]; return plain(sh, v == null ? "" : v, { cls: v != null || (sh === pend && n === got[sh].length) ? "used" : "" }); }).join("")}</div>`;
+}
+function pastHTML(ctx, g, only) {
+  const l = only ? g.past.slice(-1) : g.past.slice().reverse();
+  return l.map(p => `<div class="gr-past"><div>${p.no}번째 대결 · ${p.winner == null ? "비김" : esc(nameOf(ctx, p.winner)) + " 승리"}</div>${[0, 1].map(k => `<div>${esc(nameOf(ctx, p.pair[k]))} · ${p.score[k]}점<div class="gr-row">${p.fills[k].map((v, i) => plain(E.shade(i), v)).join("")}</div></div>`).join("")}</div>`).join("");
+}
+const ro = n => n + ([0, 3, 6].includes(n) ? "으로" : "로");
+const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+function view(ctx) {
+    const g = ctx.g, d = g.duel, ui = ctx.ui, k = E.side(g, ctx.me), spect = k < 0, my = spect ? 0 : k, op = 1 - my;
+    if (ui.gid !== g.id || ui.no !== g.no) { ui.gid = g.id; ui.no = g.no; ui.nums = store.get("duo-gradation-draft", {}).k === g.id + g.no ? store.get("duo-gradation-draft").v : []; ui.sel = null; ui.seen = ui.seen0 = d.rounds.length; ui.hold = 0; }
+    if (d.rounds.length > ui.seen) {                       // 방금 끝난 라운드: 통 여는 장면
+      ui.seen = d.rounds.length; ui.sel = null; ui.hold = Date.now() + HOLD;
+      clearTimeout(ui.holdT); ui.holdT = setTimeout(() => { ui.hold = 0; ctx.rerender(); }, HOLD);
+    }
+    const nm = i => esc(nameOf(ctx, d.pair[i])), hold = !!ui.hold;
+    const last = hold && g.phase !== "play" ? g.past[g.past.length - 1] : null;   // 마지막 통이 열리기 전에는 승수를 올리지 않아요
+    const wins = last && last.winner != null ? (last.before || g.wins) : g.wins;
+    const tab = g.goal > 1 || g.seats > 2 ? `<div class="gr-tab"><span>${g.no}번째 대결</span><span>${wins.map((w, i) => `<span class="p ${d.pair.includes(i) ? "on" : ""}">${esc(nameOf(ctx, i))} ${w}${g.streak ? "연승" : "승"}</span>`).join(" ")}</span></div>` : "";
+
+    if (g.phase === "fill") {
+      const past = g.past.length ? `<h3 class="gr-h">지난 대결 배치</h3>${pastHTML(ctx, g)}` : "";
+      if (spect || d.fills[my]) return `${tab}<p class="gr-say">${spect ? `<em>${nm(0)}</em> 님과 <em>${nm(1)}</em> 님이 숫자를 숨기고 있어요…${ctx.me >= 0 ? "<br>이긴 사람이 다음 상대예요" : ""}` : `다 넣었어요. <em>${nm(op)}</em> 님을 기다리는 중이에요…`}</p>
+        ${spect ? "" : `<div class="gr-row">${d.fills[my].map((v, i) => plain(E.shade(i), v)).join("")}</div><div class="duo-row"><button class="duo-btn" data-a="unfill"><b>다시 고치기</b><span>상대가 끝내기 전까지</span></button></div>`}${past}`;
+      const L = ui.nums, s = E.sum(L), left = E.CAP - s, full = L.length === E.N, cnt = x => L.filter(y => y === x).length;
+      return `${tab}<div class="gr-sum"><span>합 <b>${s}</b> / 30${full ? "" : ` · ${E.N - L.length}개 더`}</span>${g.limit ? `<span>남은 시간 <b id="gr-clock">${clock(secs(g))}</b></span>` : ""}</div>
+        <div class="gr-row">${same.map(i => plain(E.shade(i), L[i] == null ? "" : L[i], { a: "drop", i, off: L[i] == null })).join("")}</div>
+        <p class="gr-say">${full ? (left ? `아직 <em>${left}</em>만큼 더 큰 숫자를 쓸 수 있어요. 통을 누르면 숫자가 빠져요` : "합이 꽉 찼어요. 통을 누르면 숫자가 빠져요") : "숫자를 누르면 <em>작은 것부터 순서대로</em> 통에 들어가요. 통을 누르면 빠져요"}</p>
+        <div class="gr-pad">${Array.from({ length: 10 }, (_, x) => `<button class="gr-num" data-a="num" data-i="${x}" ${full || cnt(x) > 1 || x > left ? "disabled" : ""}>${x}<span>${2 - cnt(x)}개 남음</span></button>`).join("")}</div>
+        <div class="duo-row"><button class="duo-btn" data-a="clear" ${L.length ? "" : "disabled"}><b>비우기</b><span>처음부터 다시</span></button>
+        <button class="duo-btn primary" data-a="fill" ${full ? "" : "disabled"}><b>이대로 숨기기</b><span>${d.pair[0] === d.lead ? nm(0) : nm(1)} 님이 먼저 내요</span></button></div>${past}`;
+    }
+
+    // 맞대결
+    const shown = hold ? ui.seen : d.rounds.length, R = d.rounds[shown - 1], pend = !hold && d.out;
+    const show = hold || (!pend && R);                      // 가운데에 직전 라운드를 보여 줄까
+    const slot = i => {
+      if (show) return `<div class="gr-slot ${R.win === i ? "win" : ""}"><div class="pic">${hold ? `<div class="shut"><img alt="" src="${box(R.sh[i], "")}"></div>` : `<img alt="" src="${box(R.sh[i], "")}" style="visibility:hidden">`}<div class="open"><img alt="숫자 ${R.v[i]}" src="${box(R.sh[i], R.v[i], true)}"></div></div><div class="nm">${nm(i)} · ${E.SHADES[R.sh[i]]}</div></div>`;
+      const mine = pend && d.out.side === i, sel = !pend || !mine ? (i === my && !spect && ui.sel != null ? ui.sel : null) : null;
+      const pic = mine ? box(E.shade(d.out.i), i === my && !spect ? d.fills[i][d.out.i] : "?") : sel != null ? box(E.shade(sel), d.fills[i][sel]) : null;
+      return `<div class="gr-slot"><div class="pic">${pic ? `<img alt="" src="${pic}" style="${mine ? "" : "opacity:.45"}">` : `<img alt="" src="${uri(`<rect x="8" y="30" width="80" height="78" rx="8" fill="none" stroke="#c3a5b4" stroke-width="2.4" stroke-dasharray="7 6"/>`, "0 0 102 114")}">`}</div><div class="nm">${nm(i)}${mine ? " · " + E.SHADES[E.shade(d.out.i)] : ""}</div></div>`;
+    };
+    const res = show ? (R.win == null ? "비김" : `${nm(R.win)}<br>+1점`) : "";
+    const score = i => d.score[i] - (0), t = E.turn(g), myTurn = !spect && t === ctx.me && !hold;
+    const mid = `<div class="gr-mid ${hold && ui.hold - Date.now() > 0 ? "anim" : ""}" id="gr-mid">${slot(op)}<div class="gr-vs"><small>${show ? shown : Math.min(d.rounds.length + 1, 7)} / 7 라운드</small>${show ? `<div class="res">${res}</div>` : "VS"}</div>${slot(my)}</div>`;
+    const late = hold && ui.hold - Date.now() > HOLD - 1500;   // 통이 열리기 전에는 점수를 먼저 올리지 않아요
+    const pt = i => score(i) - (late && R.win === i ? 1 : 0);
+    const who = i => `<div class="gr-who"><b>${i === my && !spect ? "나" : nm(i)}</b>${g.phase === "play" && !hold && d.pair[i] === t ? `<span class="lead">${d.out ? "답할 차례" : "먼저 낼 차례"}</span>` : ""}<span class="pt num" data-s="${i}">${pt(i)}</span></div>`;
+    const showN = hold ? shown - (late ? 1 : 0) : shown;
+    const mine = spect ? theirs(d, my, showN) : `<div class="gr-row">${d.fills[my].map((v, i) => { const u = d.used[my].includes(i); return plain(E.shade(i), v, { a: "pick", i, off: !myTurn || u, cls: (u ? "used " : "") + (ui.sel === i ? "sel" : "") }); }).join("")}</div>`;
+    let say, act = "";
+    if (hold) say = "통을 열어요…";
+    else if (g.phase !== "play") {
+      const p = g.past[g.past.length - 1];
+      say = p.winner == null ? `${p.score[0]} 대 ${ro(p.score[1])} <em>비겼어요</em>. 같은 둘이 숫자를 새로 넣고 다시 해요` : `<em>${esc(nameOf(ctx, p.winner))}</em> 님이 ${Math.max(...p.score)} 대 ${ro(Math.min(...p.score))} 이겼어요!`;
+      if (g.phase === "end" && ctx.me >= 0) act = `<div class="duo-row"><button class="duo-btn primary" data-a="next"><b>다음 대결로</b><span>${p.winner == null ? "다시 대결" : g.line.length ? `${esc(nameOf(ctx, p.winner))} 대 ${esc(nameOf(ctx, g.line[0]))}` : `${esc(nameOf(ctx, p.winner))} 님이 먼저 내요`}</span></button></div>`;
+    } else if (myTurn) {
+      say = ui.sel == null ? (d.out ? `<em>${nm(op)}</em> 님이 <em>${E.SHADES[E.shade(d.out.i)]}</em> 통을 냈어요. 맞설 통을 고르세요` : "먼저 낼 차례예요. 상대는 <em>색만</em> 보고 답해요") : `<em>${E.SHADES[E.shade(ui.sel)]}</em> 통, 숫자 <em>${d.fills[my][ui.sel]}</em>. 내면 되돌릴 수 없어요`;
+      act = `<div class="duo-row"><button class="duo-btn primary" data-a="put" ${ui.sel == null ? "disabled" : ""}><b>이 통 내기</b><span>${d.out ? "둘 다 열려요" : "상대에겐 색만 보여요"}</span></button></div>`;
+    } else say = `<em>${esc(nameOf(ctx, t))}</em> 님이 ${d.out ? "답할 통을" : "먼저 낼 통을"} 고르는 중이에요…`;
+    return `${tab}${who(op)}${theirs(d, op, showN)}${mid}${who(my)}${mine}<p class="gr-say">${say}</p>${act}${g.phase === "end" && !hold ? pastHTML(ctx, g, true) : ""}${g.past.length && g.phase === "play" ? `<div class="duo-row"><button class="duo-btn" data-a="past"><b>지난 대결 배치 보기</b><span>상대가 어떻게 숨겼었는지</span></button></div>` : ""}`;
+}
+
+const game = {
+  id: "gradation",
+  title: "그라데이션",
+  mark: MARK,
+  tagline: "숫자 일곱 개를 통에 숨기고 하나씩 맞붙어요. 상대가 아는 건 통의 색뿐이에요.",
+  players: [2, 3, 4],
+  solo: true,
+  options: [
+    { id: "goal", label: "이기는 조건 (3명부터는 연승)", def: "2", choices: [{ v: "2", label: "2승 (3명부터 2연승)" }, { v: "1", label: "1승 (둘이서만)" }, { v: "3", label: "3승 (3명부터 3연승)" }] },
+    { id: "time", label: "숫자 넣는 시간", def: "300", choices: [{ v: "300", label: "5분 (방송 규칙)" }, { v: "0", label: "제한 없음" }, { v: "120", label: "2분" }] },
+    { id: "bot", label: "컴퓨터 실력 (혼자 연습)", def: "hard", choices: [{ v: "hard", label: "잘함" }, { v: "easy", label: "쉬움" }] },
+  ],
+  setup(players, opts, env) { return E.setup(players.length, opts, env && env.solo); },
+  apply(g, seat, a, env) {
+    if (a.type === "bot") { if (g.bot == null || E.turn(g) !== g.bot) return null; return E.apply(g, g.bot, { type: "put", i: E.botMove(g), no: g.no, r: g.duel.rounds.length }, env.names); }
+    return E.apply(g, seat, a, env.names);
+  },
+  result(g, ctx) {
+    if (g.phase !== "over" || ctx.ui.hold) return null;
+    const p = g.past[g.past.length - 1];
+    return { title: `${esc(nameOf(ctx, g.winner))} 승리!`, html: `<p class="sub" style="text-align:center;margin:0">${g.streak ? `${g.goal}번 연속으로 이겼어요.` : g.goal > 1 ? `대결 ${Math.max(...g.wins)} 대 ${ro(Math.min(...g.wins))} 이겼어요.` : ""} 마지막 대결은 ${Math.max(...p.score)} 대 ${Math.min(...p.score)}.</p>${pastHTML(ctx, g, true)}` };
+  },
+  render(ctx) { return view(ctx).replace(/컴퓨터(<\/em>)? 님/g, "컴퓨터$1"); },
+  mounted(root, ctx) {
+    const g = ctx.g, ui = ctx.ui, mid = root.querySelector("#gr-mid.anim");
+    if (mid) {                                             // 다시 그려져도 장면이 처음부터 되풀이되지 않게
+      const at = HOLD - (ui.hold - Date.now());
+      mid.getAnimations && mid.getAnimations({ subtree: true }).forEach(a => { a.currentTime = at; });
+      if (at < 1500) { clearTimeout(ui.lateT); ui.lateT = setTimeout(ctx.rerender, 1520 - at); }
+    }
+    clearTimeout(ui.botT);
+    if (g.bot != null && E.turn(g) === g.bot) { const wait = Math.max(0, ui.hold ? ui.hold - Date.now() : 0) + 1100; ui.botT = setTimeout(() => ctx.act({ type: "bot" }), wait); }
+    clearInterval(ui.tick);
+    const k = E.side(g, ctx.me);
+    if (g.phase === "fill" && g.limit && k >= 0 && !g.duel.fills[k]) {
+      const go = () => {
+        const s = secs(g), el = document.getElementById("gr-clock"); if (el) el.textContent = clock(s);
+        if (s <= 0) { clearInterval(ui.tick); if (ctx.act({ type: "fill", v: E.complete(ui.nums), no: g.no })) ctx.toast("시간이 다 돼서 남은 통을 자동으로 채웠어요"); }
+      };
+      ui.tick = setInterval(go, 500);
+    }
+  },
+  onClick(el, ctx) {
+    const g = ctx.g, d = g.duel, ui = ctx.ui, a = el.dataset.a, i = +el.dataset.i, k = E.side(g, ctx.me);
+    if (a === "next") { ctx.act({ type: "next", no: g.no }); return; }
+    if (a === "past") { ctx.sheet(`<h2>지난 대결 배치</h2>${pastHTML(ctx, g)}`, { label: "지난 대결 배치", keep: true }); return; }
+    if (k < 0) return;
+    if (a === "unfill") { const v = d.fills[k]; if (ctx.act({ type: "unfill" })) { ui.nums = v.slice(); ctx.rerender(); } return; }
+    if (g.phase === "fill" && !d.fills[k]) {
+      if (a === "num" && ui.nums.length < 7) ui.nums = ui.nums.concat(i).sort((x, y) => x - y);
+      else if (a === "drop") ui.nums = ui.nums.filter((_, j) => j !== i);
+      else if (a === "clear") ui.nums = [];
+      else if (a === "fill") { ctx.act({ type: "fill", v: ui.nums.slice(), no: g.no }); return; }
+      store.set("duo-gradation-draft", { k: g.id + g.no, v: ui.nums });
+      ctx.rerender(); return;
+    }
+    if (ui.hold || E.turn(g) !== ctx.me) return;
+    if (a === "pick" && !d.used[k].includes(i)) { ui.sel = ui.sel === i ? null : i; ctx.rerender(); }
+    else if (a === "put" && ui.sel != null) { const c = ui.sel; ui.sel = null; ctx.act({ type: "put", i: c, no: g.no, r: d.rounds.length }); }
+  },
+  changed(prev, g, ctx) {
+    if (prev.phase === "fill" && g.phase === "play") ctx.toast(`${josa(nameOf(ctx, g.duel.lead), "이", "가")} 먼저 내요`);
+  },
+  rules: `
+  <p>넷플릭스 〈데블스 플랜〉 시즌 3의 6일차 감옥 매치예요. 숫자 일곱 개를 통에 숨겨 두고 <b>통의 색만 보고</b> 맞붙어요.</p>
+  <h3>숫자 숨기기</h3>
+  <ul><li>각자 0~9 숫자가 <b>두 개씩</b> 있어요. 그중 일곱 개를 골라 통 일곱 개에 하나씩 넣어요.</li>
+  <li>일곱 숫자의 <b>합은 30 이하</b>여야 해요.</li>
+  <li>왼쪽부터 오른쪽으로 <b>작은 수에서 큰 수</b> 순서여야 해요. 같은 수가 나란히 있어도 돼요.</li>
+  <li>통의 색은 왼쪽부터 <b>검정 · 진회색 · 연회색 · 흰색 · 연회색 · 진회색 · 검정</b>이에요. 양 끝이 어둡고 가운데가 밝아요. 그래서 검정 통에는 가장 작은 수나 가장 큰 수가 들어 있어요.</li></ul>
+  <h3>대결 (7라운드)</h3>
+  <ol><li>선공이 통 하나를 내요. 상대에게는 <b>색만</b> 보여요.</li>
+  <li>상대가 자기 통 하나로 답하면 둘 다 열어요.</li>
+  <li><b>큰 숫자가 1점</b>을 얻고 다음 라운드에 먼저 내요. 같으면 아무도 점수를 못 얻고 선공이 그대로예요.</li>
+  <li>한 번 낸 통은 다시 못 써요. 일곱 번 끝났을 때 점수가 높으면 그 대결을 이겨요. 비기면 숫자를 새로 넣고 다시 해요.</li></ol>
+  <h3>최종 승리</h3>
+  <ul><li><b>3명</b>: 이긴 사람이 남아서 기다리던 사람과 붙고 먼저 내요. <b>2연승</b>하면 최종 승리예요 (방송 규칙). 4명도 같은 방식으로 돌아가요.</li>
+  <li><b>2명</b>: 대결을 먼저 2번 이기면 최종 승리예요. 이긴 사람이 다음 대결에서 먼저 내요. 방송은 3명이 해서, 둘이 하는 방식은 이 게임에서 정한 거예요.</li>
+  <li>대결마다 숫자를 새로 넣어요. 지난 대결의 배치는 서로 볼 수 있어요.</li></ul>
+  <h3>화면 쓰는 법</h3>
+  <ul><li>숫자를 누르면 순서에 맞는 통에 알아서 들어가고, 통을 누르면 빠져요.</li>
+  <li>위쪽 상대 통은 <b>색끼리 모아서</b> 보여 줘요. 왼쪽·오른쪽 어느 통이었는지는 알 수 없어요. 숫자가 적힌 흐린 통은 이미 나온 거예요.</li>
+  <li>숫자 넣는 시간이 다 되면 고른 숫자는 살리고 나머지를 자동으로 채워요. 방송에서 시간을 넘기면 어떻게 되는지는 확인하지 못했어요.</li></ul>`,
+};
+// 숫자 넣는 시간: 이 폰에서 이 대결을 처음 본 때부터 재요 (새로고침해도 이어져요)
+function secs(g) {
+  const key = "duo-gradation-clock", id = g.id + g.no; let c = store.get(key, null);
+  if (!c || c.id !== id) { c = { id, t: Date.now() }; store.set(key, c); }
+  return Math.max(0, Math.ceil(g.limit - (Date.now() - c.t) / 1000));
+}
+Duo(game);
+})();
+</script>
+</body>
+</html>
