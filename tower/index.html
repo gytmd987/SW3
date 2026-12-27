@@ -31,9 +31,6 @@ body { background-color: var(--bg); background-image: radial-gradient(90% 50% at
 .duo-title { font-weight: 700; color: var(--accent); }
 .mark-tw { width: 128px; height: 128px; }
 .tw-top { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
-.tw-top .cd { display: flex; align-items: center; gap: 2px; }
-.tw-top img { width: 13px; height: 20px; }
-.tw-top .off { opacity: .22; }
 .tw-top .r { margin-left: auto; }
 .tw-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .tw-nav button { min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); font: inherit; font-size: 14px; position: relative; padding: 4px; }
@@ -46,6 +43,7 @@ body { background-color: var(--bg); background-image: radial-gradient(90% 50% at
 .tw-lines { display: flex; flex-direction: column; gap: 10px; }
 .tw-line { display: flex; flex-wrap: wrap; gap: 8px 1px; align-items: flex-start; padding: 10px 6px 6px; border-radius: 10px; background: #2b251f; border: 1px solid #3f362c; }
 #duo-game { display: flex; flex-direction: column; gap: 12px; }
+#duo-game > .duo-btn { flex: none; }
 .gl { display: inline-flex; flex-direction: column; align-items: center; min-width: 42px; max-width: 84px; padding: 2px 1px; border: none; background: none; color: inherit; font: inherit; border-radius: 8px; }
 .gl img { width: 40px; height: 50px; display: block; }
 .gl.sg { min-width: 22px; }
@@ -172,7 +170,6 @@ function yardPic(g) {
   return uri(s, "0 0 360 200");
 }
 const doorPic = g => uri(`<defs><radialGradient id="d"><stop stop-color="#ffcf7d" stop-opacity=".75"/><stop offset="1" stop-color="#ffcf7d" stop-opacity="0"/></radialGradient></defs><rect width="360" height="150" fill="#241e19"/><g stroke="#14100d" stroke-width="2"><path d="M0 38H360M0 76H360M0 114H360M60 0V38M300 0V38M30 38V76M330 38V76M60 76V114M300 76V114"/></g>${g.opened ? `<circle cx="180" cy="86" r="120" fill="url(#d)"/>` : ""}<path d="M108 150V66a72 60 0 0 1 144 0V150Z" fill="#574736" stroke="#15100c" stroke-width="5"/><path d="M180 8V150" stroke="${g.opened ? "#ffdf9a" : "#15100c"}" stroke-width="${g.opened ? 4 : 3}"/><g fill="none" stroke="${g.opened ? "#ffcf7d" : "#a5834f"}" stroke-width="4"><circle cx="146" cy="76" r="13"/><circle cx="180" cy="42" r="13" fill="#574736"/><circle cx="214" cy="76" r="13"/></g><circle cx="166" cy="112" r="4" fill="#a5834f"/><circle cx="194" cy="112" r="4" fill="#a5834f"/>`, "0 0 360 150");
-const candle = `<img alt="" src="${uri(`<path d="M6 14h8v16H6z" fill="#f3e3c0"/><path d="M10 1c5 6 4 11 0 11S5 7 10 1Z" fill="#ffae3c"/>`, "0 0 20 30")}">`;
 const MARK = `<img class="mark-tw" alt="" src="${uri(`<circle cx="64" cy="64" r="62" fill="#2a2118"/><circle cx="92" cy="34" r="11" fill="#f0a848"/><path d="M38 116L44 40H84L90 116Z" fill="#6f5a42" stroke="#15100c" stroke-width="3"/><path d="M40 40V28h9v7h8v-7h14v7h8v-7h9V40Z" fill="#84694b" stroke="#15100c" stroke-width="3"/><path d="M55 116V96a9 9 0 0 1 18 0v20Z" fill="#15100c"/><g fill="none" stroke="#f6deb0" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M56 74L61 62L64 67L68 53L73 74M55 81H74"/></g>`, "0 0 128 128")}">`;
 
 /* ── 화면 조각 ── */
@@ -181,7 +178,7 @@ const LEAD = {
   mural: "여섯 폭의 벽화. 그 아래 붙어 있었을 돌판 여섯 개는 바닥에 떨어져 뒤섞여 있다.",
   wall: "계단 옆 벽에 짧은 글이 줄지어 새겨져 있다.",
   stone: "반쯤 기울어진 비석. 누군가 아는 것을 모두 적어 둔 듯하다.",
-  statue: "마당 한가운데의 석상. 손바닥에 글자를 끼우는 홈 네 개가 있다. 글자를 끼우고 촛불 하나를 바치면 움직인다.",
+  statue: "마당 한가운데의 석상. 손바닥에 글자를 끼우는 홈 네 개가 있다. 글자를 끼우고 말을 걸면 움직인다.",
   inner: "작은 문 안쪽의 좁은 방. 벽에 긴 글이 남아 있다.",
   door: "위층으로 가는 큰 문. 세 줄의 글마다 글자 하나가 빠져 있다. 같은 줄의 빈칸에는 모두 같은 글자가 들어간다. 문 옆에 우리말로 긁어 놓은 흔적이 있다. “셋 중 둘은 이 층 어디에도 없는 글자다.”",
 };
@@ -214,13 +211,12 @@ const game = {
     if (!g.ending) return null;
     const end = g.ending === "open" ? "큰 문이 천천히 열린다. 눈을 뜰 수 없을 만큼 밝은 빛이 쏟아진다. 손으로 빛을 가리자 위로 이어지는 계단이 보인다. 계단 벽에는 처음 보는 모양의 글자들이 빼곡하다. 이 탑의 문자가 아니다."
       : "큰 문은 도로 굳게 닫힌다. 발밑의 돌 하나가 내려앉더니 옆 벽이 갈라지고, 어둡고 서늘한 계단이 나타난다. 벽을 따라 처음 보는 모양의 글자들이 빼곡하다. 이 탑의 문자가 아니다.";
-    return { title: "1층 해독 완료!", html: `<p style="line-height:1.75">${end}</p><table class="duo-table"><tbody><tr><td>걸린 시간</td><td class="num">${timeText(g.end - g.start)}</td></tr><tr><td>쓴 촛불</td><td class="num">${g.used}개</td></tr><tr><td>큰 문에 틀린 답</td><td class="num">${g.fails}번</td></tr><tr><td>연 힌트</td><td class="num">${g.hints}개</td></tr></tbody></table><p class="sub">마지막에 다른 말을 했다면 다른 길이 열렸을 거예요.</p>` };
+    return { title: "1층 해독 완료!", html: `<p style="line-height:1.75">${end}</p><table class="duo-table"><tbody><tr><td>걸린 시간</td><td class="num">${timeText(g.end - g.start)}</td></tr><tr><td>말하고 답한 횟수</td><td class="num">${g.used}번</td></tr><tr><td>큰 문에 틀린 답</td><td class="num">${g.fails}번</td></tr><tr><td>연 힌트</td><td class="num">${g.hints}개</td></tr></tbody></table><p class="sub">마지막에 다른 말을 했다면 다른 길이 열렸을 거예요.</p>` };
   },
   render(ctx) {
     const g = ctx.g, ui = ctx.ui, me = ctx.me, spect = me < 0;
     if (ui.start !== g.start) { ui.start = g.start; ui.at = "mural"; ui.words = []; ui.make = { r: [], inv: false, f: null }; ui.hole = 0; ui.end = []; ui.hintArm = false; }
-    const c = E.candles(g, Date.now());
-    const top = `<div class="tw-top"><span class="cd" aria-label="촛불 ${c.n}개">${Array.from({ length: E.CANDLES }, (_, i) => candle.replace("<img", `<img class="${i < c.n ? "" : "off"}"`)).join("")}</span><span id="tw-next"></span><span class="r">${timeText((g.end || Date.now()) - g.start)}째</span></div>`;
+    const top = `<div class="tw-top"><span class="r">${timeText((g.end || Date.now()) - g.start)}째</span></div>`;
     const nav = `<div class="tw-nav">${PLACES.map(([k, t]) => { const lock = k === "inner" && !g.gate, fresh = E.TEXT[k] && !g.seen.includes(k) && !lock; return `<button data-a="go" data-k="${k}" aria-pressed="${ui.at === k}" class="${fresh ? "new" : ""}" ${lock ? "disabled" : ""}>${lock ? `<s>${t}</s>` : t}</button>`; }).join("")}</div>`;
     const lead = LEAD[ui.at] ? `<p class="tw-lead">${LEAD[ui.at]}</p>` : "";
     let body = "";
@@ -231,14 +227,14 @@ const game = {
       body = `<img class="tw-pic" alt="석상이 있는 마당" src="${yardPic(g)}">${last.length ? `<div class="tw-said">${said(g, ctx, last[0])}</div>` : ""}${lead}
         <h3 class="tw-h">받침에 새겨진 글</h3>${lines(g, "statue")}
         ${spect ? "" : `<h3 class="tw-h">석상에게 말하기</h3><div class="tw-slots">${Array.from({ length: E.SLOTS }, (_, i) => `<button class="tw-slot" data-a="unword" data-i="${i}" aria-pressed="${ui.words.length === i}" aria-label="${i + 1}번째 홈">${ui.words[i] ? img(ui.words[i]) + esc(note(g, ui.words[i])) : ""}</button>`).join("")}</div>
-        <div class="duo-row"><button class="duo-btn" data-a="reset"><b>마당 되돌리기</b><span>촛불은 안 써요</span></button><button class="duo-btn primary" data-a="say" ${ui.words.length && c.n ? "" : "disabled"}><b>촛불 바치기</b><span>${c.n ? "끼운 글자대로 움직여요" : "촛불이 다시 켜지길 기다려요"}</span></button></div>${maker(g, ui, "석상의 빈 홈에 들어가요")}`}
+        <div class="duo-row"><button class="duo-btn" data-a="reset"><b>마당 되돌리기</b><span>처음 모습으로</span></button><button class="duo-btn primary" data-a="say" ${ui.words.length ? "" : "disabled"}><b>석상에게 말하기</b><span>끼운 글자대로 움직여요</span></button></div>${maker(g, ui, "석상의 빈 홈에 들어가요")}`}
         ${last.length > 1 ? `<h3 class="tw-h">석상이 했던 일</h3><div class="tw-said">${last.slice(1).map(h => said(g, ctx, h)).join("")}</div>` : ""}`;
     } else if (ui.at === "door") {
       const row = (l, i) => `<div class="tw-line">${E.tokens(l).map(t => t === "?" ? `<button class="tw-hole" data-a="hole" data-i="${i}" aria-pressed="${!g.opened && ui.hole === i}" aria-label="${i + 1}번째 줄 빈칸">${g.slots[i] ? img(g.slots[i]) : ""}</button>` : glyph(g, t)).join("")}</div>`;
       body = `<img class="tw-pic" alt="큰 문" src="${doorPic(g)}">${lead}<div class="tw-lines">${E.TEXT.door.map(row).join("")}</div>`;
       if (g.opened) body += `<p class="tw-lead">세 글자가 빛나더니 문 아래쪽에 숨어 있던 두 줄이 드러난다. 문이 대답을 기다린다. <b style="color:var(--fg)">문에게 할 말을 글자 두 개로 써 보자.</b></p>${lines(g, "last")}
         ${spect ? "" : `<div class="tw-slots">${[0, 1].map(i => `<button class="tw-slot" data-a="unend" data-i="${i}" aria-pressed="${ui.end.length === i}" aria-label="${i + 1}번째 홈">${ui.end[i] ? img(ui.end[i]) + esc(note(g, ui.end[i])) : ""}</button>`).join("")}</div><button class="duo-btn primary" data-a="end" ${ui.end.length === 2 ? "" : "disabled"}><b>문에게 말하기</b><span>이 말로 1층이 끝나요. 둘이 정하고 누르세요</span></button>${maker(g, ui, "문의 빈 홈에 들어가요")}`}`;
-      else if (!spect) body += `${g.fails ? `<p class="tw-lead">문은 지금까지 ${g.fails}번 조용했다.</p>` : ""}<button class="duo-btn primary" data-a="answer" ${g.slots.every(Boolean) && c.n ? "" : "disabled"}><b>세 글자로 답하기</b><span>촛불 하나를 써요. 셋 다 맞아야 열리고, 몇 개 틀렸는지는 안 알려줘요</span></button>${maker(g, ui, "고른 줄의 빈칸에 들어가요")}`;
+      else if (!spect) body += `${g.fails ? `<p class="tw-lead">문은 지금까지 ${g.fails}번 조용했다.</p>` : ""}<button class="duo-btn primary" data-a="answer" ${g.slots.every(Boolean) ? "" : "disabled"}><b>세 글자로 답하기</b><span>셋 다 맞아야 열리고, 몇 개 틀렸는지는 안 알려줘요</span></button>${maker(g, ui, "고른 줄의 빈칸에 들어가요")}`;
     } else if (ui.at === "book") {
       const ks = E.known(g);
       body = `<p class="tw-lead">글자를 누르면 뜻을 적을 수 있어요. 적은 뜻은 모두에게 보이고, 새겨진 글 아래에도 나와요. 맞았는지는 아무도 알려 주지 않아요.</p>
@@ -253,11 +249,7 @@ const game = {
     return top + nav + body;
   },
   mounted(root, ctx) {
-    clearInterval(game._t);
-    const el = document.getElementById("tw-next"), g = ctx.g; if (!el || g.ending) return;
-    const n0 = E.candles(g, Date.now()).n;
-    const tick = () => { const c = E.candles(g, Date.now()); if (c.n !== n0) { clearInterval(game._t); ctx.rerender(); return; } const s = Math.ceil(c.next / 1000); el.textContent = c.next ? `다음 촛불 ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : ""; };
-    game._t = setInterval(tick, 1000); tick();
+    const g = ctx.g; if (g.ending) return;
     const k = ctx.ui.at; if (E.TEXT[k] && !g.seen.includes(k) && ctx.me >= 0 && ctx.ui.sent !== k + g.start) { ctx.ui.sent = k + g.start; ctx.act({ type: "see", spot: k }); }
   },
   onClick(el, ctx) {
@@ -297,7 +289,7 @@ const game = {
     if (g.gate && !prev.gate) ctx.toast("작은 문이 열렸어요!");
     else if (g.opened && !prev.opened) { ctx.toast("큰 문의 글자가 빛나요!"); ctx.ui.make = { r: [], inv: false, f: null }; }
     else if (g.fails > prev.fails) ctx.toast("문은 조용하다. 어딘가 틀렸다");
-    else if (g.hist.length !== prev.hist.length && ctx.ui.at !== "statue") ctx.toast("석상이 움직였어요");
+    else if (g.used > prev.used && !g.opened && ctx.ui.at !== "statue") ctx.toast("석상이 움직였어요");
   },
   rules: `
   <p>아무도 읽지 못하는 문자로 가득한 탑이에요. 전화나 옆자리에서 <b>이야기하면서</b> 글자의 뜻을 알아내고, 큰 문을 열면 1층이 끝나요. 이기고 지는 건 없어요.</p>
@@ -305,9 +297,7 @@ const game = {
   <ul><li>위의 버튼으로 장소를 옮겨 다녀요. 서로 다른 곳을 봐도 돼요.</li>
   <li>글자를 누르면 <b>짐작한 뜻</b>을 적을 수 있어요. 메모는 함께 쓰고, 새겨진 글 아래에 바로 나와요. 언제든 고칠 수 있어요.</li>
   <li>메모가 맞았는지는 <b>아무도 알려 주지 않아요.</b> 다른 글에 넣어 보고 말이 되는지 직접 따져야 해요.</li>
-  <li>석상과 큰 문에는 글자를 끼울 수 있어요. 본 글자를 고르거나 부품으로 직접 만들어요.</li></ul>
-  <h3>촛불</h3>
-  <p>석상에게 말하거나 큰 문에 답할 때 하나씩 써요. 최대 6개이고 2분 30초마다 하나씩 다시 켜져요. 아무거나 넣어 보기보다 둘이 먼저 이야기해 보세요.</p>
+  <li>석상과 큰 문에는 글자를 끼울 수 있어요. 본 글자를 고르거나 부품으로 직접 만들어요. 석상에게 말하고 큰 문에 답하는 건 <b>몇 번이든</b> 할 수 있어요.</li></ul>
   <h3>그 밖에</h3>
   <ul><li>진행은 저장돼요. 나갔다가 다시 와도 이어서 할 수 있어요.</li>
   <li>막히면 "힌트"를 하나씩 여세요.</li>
