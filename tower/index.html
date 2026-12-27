@@ -27,7 +27,33 @@
   --f-display: "Gowun Batang", serif;
   --f-body: "Gowun Dodum", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
 }
+body.f2 {
+  --bg: #0e1d20; --panel: #17302f; --line: rgba(170, 225, 210, .2); --fg: #eaf6f1; --muted: #93b3ad;
+  --accent: #ffc765; --accent-fg: #2b1c02; --sheet: #16292b; --scrim: rgba(3, 10, 11, .72);
+}
+body.f2 .tw-line, body.f2 .tw-grid .gl, body.f2 .tw-key { background: #1a3335; border-color: #2c4b4c; }
+body.f2 .tw-slot, body.f2 .tw-hole, body.f2 .tw-made .box, body.f2 .tw-note-in { background: #0c191b; }
+body.f2 .tw-key[aria-pressed=true], body.f2 .tw-hole[aria-pressed=true] { background: #57461c; border-color: var(--accent); }
+body.f2 .tw-said > div { border-color: #3d6563; }
+body.f2 .tw-nav { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+body.f2 .tw-nav button { font-size: 13px; }
+.tw-line.rtl { direction: rtl; }
+.tw-line.rtl > * { direction: ltr; }
+.tw-line.old { background: #2b251f !important; border-color: #3f362c !important; }
+.tw-pair { display: flex; flex-direction: column; gap: 2px; }
+.tw-shop { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.tw-shop .gl img { width: 52px; height: 62px; }
+.tw-slots.many { gap: 4px; }
+.tw-slots.many .tw-slot { height: 68px; }
+.tw-slots.many .tw-slot img { width: 34px; height: 40px; }
+.tw-slot span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
+.tw-keys.k10 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.tw-words { display: flex; flex-wrap: wrap; }
+.tw-said small { color: var(--muted); font-size: 12px; }
+.tw-book { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-family: var(--f-display); }
+.tw-book img { width: 26px; height: 33px; }
 body { background-color: var(--bg); background-image: radial-gradient(90% 50% at 50% 0%, #3a2a18, var(--bg)); background-attachment: fixed; }
+body.f2 { background-image: radial-gradient(90% 50% at 50% 0%, #1f4a4b, var(--bg)); }
 .duo-title { font-weight: 700; color: var(--accent); }
 .mark-tw { width: 128px; height: 128px; }
 .tw-top { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
@@ -85,11 +111,14 @@ body { background-color: var(--bg); background-image: radial-gradient(90% 50% at
 <div id="layer"></div>
 <script src="../shared/duo.js?v=dev"></script>
 <script src="engine.js?v=dev"></script>
+<script src="engine2.js?v=dev"></script>
+<script src="floor2.js?v=dev"></script>
 <script>
 (() => {
 "use strict";
-const { esc } = DuoUtil;
-const E = window.TWR;
+const { esc, store } = DuoUtil;
+const E = window.TWR, E2 = window.TW2;
+const two = g => g.floor === 2;
 const uri = (inner, vb) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}">${inner}</svg>`)}`;
 
 /* ── 글자 그리기: 몸통은 100×100, 발은 그 아래 ── */
@@ -197,30 +226,43 @@ function maker(g, ui, goal) {
 }
 const timeText = ms => { const m = Math.floor(ms / 60000); return m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간 ${m % 60}분`; };
 
+const V2 = window.TW2View({ uri, esc, oldImg: glyphSrc, timeText });
+// 1층 수첩은 이 폰에도 남겨 둬요. 나중에 2층에서 다시 볼 수 있게
+const NOTES1 = "duo-tower-notes1";
+const floor2 = (g1, solo) => E2.setup([], { now: Date.now(), solo, from: g1 ? g1.ending : null, notes1: g1 ? g1.notes : store.get(NOTES1, {}) });
+
 const game = {
   id: "tower",
   title: "버려진 탑",
   mark: MARK,
-  tagline: "아무도 읽지 못하는 문자가 가득한 탑. 둘이 이야기하면서 뜻을 알아내고 위층으로 올라가요. (1층)",
+  tagline: "아무도 읽지 못하는 문자가 가득한 탑. 둘이 이야기하면서 뜻을 알아내고 위층으로 올라가요.",
   solo: true,
+  options: [{ id: "floor", label: "몇 층부터 할까요?", def: "1", choices: [{ v: "1", label: "1층 (처음이라면 여기부터)" }, { v: "2", label: "2층 (1층을 깬 뒤에)" }] }],
   players: [2, 3, 4],
   holdRender: () => !!(document.activeElement && document.activeElement.id === "tw-note"),
-  setup(players, opts, env) { return E.setup(players, { solo: !!(env && env.solo), now: Date.now() }); },
-  apply(g, seat, a, env) { return E.apply(g, seat, a, env.names, Date.now()); },
+  setup(players, opts, env) { const solo = !!(env && env.solo), prev = env && env.prev; return (prev ? two(prev) : opts && opts.floor === "2") ? floor2(null, solo) : E.setup(players, { solo, now: Date.now() }); },
+  apply(g, seat, a, env) {
+    if (a.type === "climb") return g.ending && !two(g) ? floor2(g, g.solo) : null;
+    return (two(g) ? E2 : E).apply(g, seat, a, env.names, Date.now());
+  },
   result(g) {
     if (!g.ending) return null;
+    if (two(g)) return V2.result(g);
     const end = g.ending === "open" ? "큰 문이 천천히 열린다. 눈을 뜰 수 없을 만큼 밝은 빛이 쏟아진다. 손으로 빛을 가리자 위로 이어지는 계단이 보인다. 계단 벽에는 처음 보는 모양의 글자들이 빼곡하다. 이 탑의 문자가 아니다."
       : "큰 문은 도로 굳게 닫힌다. 발밑의 돌 하나가 내려앉더니 옆 벽이 갈라지고, 어둡고 서늘한 계단이 나타난다. 벽을 따라 처음 보는 모양의 글자들이 빼곡하다. 이 탑의 문자가 아니다.";
-    return { title: "1층 해독 완료!", html: `<p style="line-height:1.75">${end}</p><table class="duo-table"><tbody><tr><td>걸린 시간</td><td class="num">${timeText(g.end - g.start)}</td></tr><tr><td>말하고 답한 횟수</td><td class="num">${g.used}번</td></tr><tr><td>큰 문에 틀린 답</td><td class="num">${g.fails}번</td></tr><tr><td>연 힌트</td><td class="num">${g.hints}개</td></tr></tbody></table><p class="sub">마지막에 다른 말을 했다면 다른 길이 열렸을 거예요.</p>` };
+    return { title: "1층 해독 완료!", html: `<p style="line-height:1.75">${end}</p><table class="duo-table"><tbody><tr><td>걸린 시간</td><td class="num">${timeText(g.end - g.start)}</td></tr><tr><td>말하고 답한 횟수</td><td class="num">${g.used}번</td></tr><tr><td>큰 문에 틀린 답</td><td class="num">${g.fails}번</td></tr><tr><td>연 힌트</td><td class="num">${g.hints}개</td></tr></tbody></table><p class="sub">마지막에 다른 말을 했다면 다른 길이 열렸을 거예요.</p><button class="duo-btn primary" data-a="climb" style="flex:none"><b>2층으로 올라가기</b><span>수첩을 들고 함께 올라가요</span></button>` };
   },
   render(ctx) {
     const g = ctx.g, ui = ctx.ui, me = ctx.me, spect = me < 0;
+    document.body.classList.toggle("f2", two(g));
+    if (ui.start !== g.start && two(g)) { ui.start = g.start; V2.init(ui); }
     if (ui.start !== g.start) { ui.start = g.start; ui.at = "mural"; ui.words = []; ui.make = { r: [], inv: false, f: null }; ui.hole = 0; ui.end = []; ui.hintArm = false; }
     const top = `<div class="tw-top"><span class="r">${timeText((g.end || Date.now()) - g.start)}째</span></div>`;
-    const nav = `<div class="tw-nav">${PLACES.map(([k, t]) => { const lock = k === "inner" && !g.gate, fresh = E.TEXT[k] && !g.seen.includes(k) && !lock; return `<button data-a="go" data-k="${k}" aria-pressed="${ui.at === k}" class="${fresh ? "new" : ""}" ${lock ? "disabled" : ""}>${lock ? `<s>${t}</s>` : t}</button>`; }).join("")}</div>`;
+    const EN = two(g) ? E2 : E, nav = `<div class="tw-nav">${(two(g) ? V2.places : PLACES).map(([k, t]) => { const lock = two(g) ? V2.locked(g, k) : k === "inner" && !g.gate, fresh = EN.TEXT[k] && !g.seen.includes(k) && !lock; return `<button data-a="go" data-k="${k}" aria-pressed="${ui.at === k}" class="${fresh ? "new" : ""}" ${lock ? "disabled" : ""}>${lock ? `<s>${t}</s>` : t}</button>`; }).join("")}</div>`;
     const lead = LEAD[ui.at] ? `<p class="tw-lead">${LEAD[ui.at]}</p>` : "";
     let body = "";
-    if (ui.at === "mural") body = `<div class="tw-murals">${MURALS.map((m, i) => `<img class="tw-pic" alt="벽화 ${i + 1}" src="${m}">`).join("")}</div>${lead}${lines(g, "mural")}`;
+    if (two(g) && ui.at !== "hint") body = V2.body(g, ui, spect);
+    else if (ui.at === "mural") body = `<div class="tw-murals">${MURALS.map((m, i) => `<img class="tw-pic" alt="벽화 ${i + 1}" src="${m}">`).join("")}</div>${lead}${lines(g, "mural")}`;
     else if (ui.at === "wall" || ui.at === "stone" || ui.at === "inner") body = lead + lines(g, ui.at);
     else if (ui.at === "statue") {
       const last = g.hist.slice().reverse();
@@ -243,14 +285,15 @@ const game = {
         <h3 class="tw-h">몸통 부품</h3><div class="tw-grid">${[...E.ROOTS].map(r => glyph(g, "#" + r)).join("")}</div>
         <h3 class="tw-h">아래 표시</h3><div class="tw-grid">${["n", "v", "a"].map(f => `<button class="gl" data-a="word" data-c="#${f}"><img alt="" src="${footOnly(f)}"><span>${esc(note(g, "#" + f))}</span></button>`).join("")}</div>`;
     } else if (ui.at === "hint") {
-      body = `<p class="tw-lead">막혔을 때 하나씩 여세요. 연 힌트는 모두에게 보이고 마지막에 개수가 나와요. 뒤로 갈수록 직접적이에요.</p><ol style="margin:0;padding-left:22px;line-height:1.7;font-size:15px">${E.HINTS.slice(0, g.hints).map(h => `<li>${h}</li>`).join("")}</ol>
-        ${spect ? "" : g.hints < E.HINTS.length ? `<button class="duo-btn" data-a="hint"><b>${ui.hintArm ? "정말 열까요? 한 번 더 누르기" : `${g.hints + 1}번 힌트 열기`}</b><span>모두 ${E.HINTS.length}개</span></button>` : `<p class="tw-lead">힌트를 모두 열었어요.</p>`}`;
+      body = `<p class="tw-lead">막혔을 때 하나씩 여세요. 연 힌트는 모두에게 보이고 마지막에 개수가 나와요. 뒤로 갈수록 직접적이에요.</p><ol style="margin:0;padding-left:22px;line-height:1.7;font-size:15px">${EN.HINTS.slice(0, g.hints).map(h => `<li>${h}</li>`).join("")}</ol>
+        ${spect ? "" : g.hints < EN.HINTS.length ? `<button class="duo-btn" data-a="hint"><b>${ui.hintArm ? "정말 열까요? 한 번 더 누르기" : `${g.hints + 1}번 힌트 열기`}</b><span>모두 ${EN.HINTS.length}개</span></button>` : `<p class="tw-lead">힌트를 모두 열었어요.</p>`}`;
     }
     return top + nav + body;
   },
   mounted(root, ctx) {
-    const g = ctx.g; if (g.ending) return;
-    const k = ctx.ui.at; if (E.TEXT[k] && !g.seen.includes(k) && ctx.me >= 0 && ctx.ui.sent !== k + g.start) { ctx.ui.sent = k + g.start; ctx.act({ type: "see", spot: k }); }
+    const g = ctx.g, k = ctx.ui.at; if (!two(g) && Object.keys(g.notes).length) store.set(NOTES1, g.notes);
+    if (g.ending) return;
+    if ((two(g) ? E2 : E).TEXT[k] && !g.seen.includes(k) && ctx.me >= 0 && ctx.ui.sent !== k + g.start) { ctx.ui.sent = k + g.start; ctx.act({ type: "see", spot: k }); }
   },
   onClick(el, ctx) {
     const g = ctx.g, ui = ctx.ui, a = el.dataset.a, m = ui.make, spect = ctx.me < 0;
@@ -262,13 +305,15 @@ const game = {
     };
     if (a === "go") { ui.at = el.dataset.k; ui.hintArm = false; ctx.rerender(); window.scrollTo(0, 0); return; }
     if (a === "word") {
-      const c = el.dataset.c, src = /^#[nva]$/.test(c) ? footOnly(c[1]) : glyphSrc(c);
+      const c = el.dataset.c, src = two(g) ? V2.src(c) : /^#[nva]$/.test(c) ? footOnly(c[1]) : glyphSrc(c);
       if (spect) return;
       ctx.sheet(`<h2>이 글자의 뜻은?</h2><div class="tw-big"><img alt="" src="${src}"></div><input class="tw-note-in" id="tw-note" maxlength="24" value="${esc(note(g, c))}" placeholder="짐작 가는 뜻" autocomplete="off" enterkeyhint="done" data-c="${esc(c)}"><div class="duo-row"><button class="duo-btn primary" data-a="savenote" data-c="${esc(c)}"><b>수첩에 적기</b><span>비워 두면 지워져요</span></button></div>`, { keep: true, label: "글자 메모" });
       return;
     }
     if (a === "savenote") { const i = document.getElementById("tw-note"), t = i ? i.value : ""; if (i) i.blur(); ctx.closeSheet(); if (t.trim() !== note(g, el.dataset.c)) ctx.act({ type: "note", k: el.dataset.c, t }); return; }
     if (spect) return;
+    if (a === "climb") { ctx.act({ type: "climb" }); window.scrollTo(0, 0); return; }
+    if (two(g) && V2.click(a, el, ctx)) { ctx.rerender(); return; }
     if (a === "put") put(el.dataset.c);
     else if (a === "usemade") { const c = codeOf(m); if (c && put(c)) ui.make = { r: [], inv: false, f: null }; }
     else if (a === "mroot") { const r = el.dataset.r; if (m.r.length === 2) m.r = [r]; else m.r.push(r); if (m.r[0] === m.r[1]) m.r = []; }
@@ -286,18 +331,22 @@ const game = {
     ctx.rerender();
   },
   changed(prev, g, ctx) {
+    if (two(g) !== two(prev)) { if (two(g)) ctx.toast("2층에 올라왔어요"); return; }
+    if (two(g)) { V2.changed(prev, g, ctx); return; }
     if (g.gate && !prev.gate) ctx.toast("작은 문이 열렸어요!");
     else if (g.opened && !prev.opened) { ctx.toast("큰 문의 글자가 빛나요!"); ctx.ui.make = { r: [], inv: false, f: null }; }
     else if (g.fails > prev.fails) ctx.toast("문은 조용하다. 어딘가 틀렸다");
     else if (g.used > prev.used && !g.opened && ctx.ui.at !== "statue") ctx.toast("석상이 움직였어요");
   },
   rules: `
-  <p>아무도 읽지 못하는 문자로 가득한 탑이에요. 전화나 옆자리에서 <b>이야기하면서</b> 글자의 뜻을 알아내고, 큰 문을 열면 1층이 끝나요. 이기고 지는 건 없어요.</p>
+  <p>아무도 읽지 못하는 문자로 가득한 탑이에요. 전화나 옆자리에서 <b>이야기하면서</b> 글자의 뜻을 알아내고, 큰 문을 열면 한 층이 끝나요. 지금은 <b>2층</b>까지 있어요. 이기고 지는 건 없어요.</p>
   <h3>하는 법</h3>
   <ul><li>위의 버튼으로 장소를 옮겨 다녀요. 서로 다른 곳을 봐도 돼요.</li>
   <li>글자를 누르면 <b>짐작한 뜻</b>을 적을 수 있어요. 메모는 함께 쓰고, 새겨진 글 아래에 바로 나와요. 언제든 고칠 수 있어요.</li>
   <li>메모가 맞았는지는 <b>아무도 알려 주지 않아요.</b> 다른 글에 넣어 보고 말이 되는지 직접 따져야 해요.</li>
-  <li>석상과 큰 문에는 글자를 끼울 수 있어요. 본 글자를 고르거나 부품으로 직접 만들어요. 석상에게 말하고 큰 문에 답하는 건 <b>몇 번이든</b> 할 수 있어요.</li></ul>
+  <li>글자를 끼울 수 있는 곳이 있어요. 본 글자를 고르거나 부품으로 직접 만들어요. 말을 걸고 문에 답하는 건 <b>몇 번이든</b> 할 수 있어요.</li></ul>
+  <h3>2층</h3>
+  <p>1층을 깨면 결과 화면에서 바로 올라갈 수 있고, 처음 화면에서 2층을 골라도 돼요. 문자가 완전히 달라지고 더 어려워요. 1층 수첩은 이 폰에 남아 있으면 함께 가져가요.</p>
   <h3>그 밖에</h3>
   <ul><li>진행은 저장돼요. 나갔다가 다시 와도 이어서 할 수 있어요.</li>
   <li>막히면 "힌트"를 하나씩 여세요.</li>
