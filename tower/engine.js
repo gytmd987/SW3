@@ -4,7 +4,7 @@
 (function (root) {
 "use strict";
 const ROOTS = "PFWTSKMEH", RE = /^[PFWTSKMEH]{1,2}~?\.[nva]$/;
-const CANDLES = 6, RELIGHT = 150000, SLOTS = 4;
+const SLOTS = 4;
 const TEXT = {
   mural: ["H.v P.n F.n P.n", "F.v T.n : E.v P.n F.n", "M.v P.n KM.n : M.v KM.n P.n", "W.v P.n T.n", "E.v P.n KF.n", "P~.v P.n : EW.v P.n"],
   wall: ["T.n : F.n > TF.n", "K.n : F.n > KF.n", "F.n : W.n > P~.v F.n", "E.n : W.n > EW.n", "S.n : M.n > SM.n", "T.n : W.n > T.v T.n", "K.n : M.n > KM.n"],
@@ -30,14 +30,8 @@ const isGlyph = t => RE.test(t);
 
 const yard0 = () => ({ tree: "dry", fire: false, day: false, bird: false });
 function setup(players, opts) {
-  return { v: 1, start: opts.now, notes: {}, seen: ["mural"], candles: { n: CANDLES, t: opts.now }, used: 0, yard: yard0(), gate: false, hist: [], slots: [null, null, null], opened: false, fails: 0, hints: 0, ending: null, end: null, log: [], solo: !!opts.solo };
+  return { v: 1, start: opts.now, notes: {}, seen: ["mural"], used: 0, yard: yard0(), gate: false, hist: [], slots: [null, null, null], opened: false, fails: 0, hints: 0, ending: null, end: null, log: [], solo: !!opts.solo };
 }
-// 촛불: 하나씩 다시 켜져요
-function candles(g, now) {
-  const add = Math.max(0, Math.floor((now - g.candles.t) / RELIGHT)), n = Math.min(CANDLES, g.candles.n + add);
-  return { n, t: n >= CANDLES ? now : g.candles.t + add * RELIGHT, next: n >= CANDLES ? 0 : RELIGHT - (now - g.candles.t - add * RELIGHT) };
-}
-function burn(g, now) { const c = candles(g, now); if (c.n < 1) return false; g.candles = { n: c.n - 1, t: c.t }; g.used += 1; return true; }
 
 /* 석상: 문장을 받아 마당을 바꾸고, 눈에 보이는 일만 글로 돌려줘요 */
 const NAME = { P: "석상 자신", F: "화로", W: "물항아리", T: "나무", S: "바위", K: "하늘", KF: "하늘 높은 곳", KM: "나뭇가지", SM: "담장의 작은 문", TF: "바닥의 재", E: "제 눈", M: "제 입", H: "제 손", EW: "제 눈가" };
@@ -117,7 +111,8 @@ function apply(g, seat, a, N, now) {
   }
   if (a.type === "see") { if (!TEXT[a.spot] || g.seen.includes(a.spot) || (a.spot === "inner" && !g.gate) || a.spot === "last") return null; g.seen.push(a.spot); return g; }
   if (a.type === "say") {
-    if (!validWords(a.w, SLOTS) || !burn(g, now)) return null;
+    if (!validWords(a.w, SLOTS)) return null;
+    g.used += 1;
     const had = g.gate, txt = perform(g.yard, a.w, g.gate), more = settle(g);
     g.hist.push({ s: seat, w: a.w, t: more ? txt + " " + more : txt }); if (g.hist.length > 60) g.hist.shift();
     g.log.push(`${who} 님이 석상에게 말을 걸었어요`); if (g.gate && !had) g.log.push("작은 문이 열렸어요!");
@@ -126,7 +121,8 @@ function apply(g, seat, a, N, now) {
   if (a.type === "reset") { g.yard = yard0(); g.lastDay = false; g.hist.push({ s: seat, w: [], t: "마당을 처음 모습으로 되돌렸다." }); return g; }
   if (a.type === "slot") { if (g.opened || !(a.i >= 0 && a.i < 3) || (a.w && !isGlyph(a.w))) return null; g.slots[a.i] = a.w || null; return g; }
   if (a.type === "answer") {
-    if (g.opened || g.slots.some(x => !x) || !burn(g, now)) return null;
+    if (g.opened || g.slots.some(x => !x)) return null;
+    g.used += 1;
     if (g.slots.every((x, i) => ANSWERS[i].includes(x))) { g.opened = true; g.seen.push("last"); g.log.push("큰 문의 세 글자가 모두 맞았어요!"); }
     else { g.fails += 1; g.log.push(`${who} 님이 큰 문에 답했지만 문은 조용해요`); }
     return g;
@@ -142,6 +138,6 @@ function apply(g, seat, a, N, now) {
 }
 // 지금까지 본 글자 (본 순서)
 function known(g) { const out = []; g.seen.forEach(s => TEXT[s].forEach(l => tokens(l).forEach(t => { if (isGlyph(t) && !out.includes(t)) out.push(t); }))); return out; }
-const api = { ROOTS, TEXT, PLATE_OF, ANSWERS, HINTS, CANDLES, RELIGHT, SLOTS, tokens, isGlyph, setup, candles, perform, apply, known };
+const api = { ROOTS, TEXT, PLATE_OF, ANSWERS, HINTS, SLOTS, tokens, isGlyph, setup, perform, apply, known };
 if (typeof module !== "undefined" && module.exports) module.exports = api; else root.TWR = api;
 })(this);
