@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>빈칸 사건부</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Song+Myung&family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&display=swap">
+<link rel="stylesheet" href="../shared/duo.css?v=dev">
+<style>
+/* Layout: a picture you poke at with small brass markers, then a case file page whose sentences have holes. */
+:root {
+  color-scheme: dark;
+  --bg: #17201f; --panel: #243130; --line: rgba(214, 226, 214, .2); --fg: #f1efe4; --muted: #a9b5ab;
+  --accent: #e5b04c; --accent-fg: #261a04; --danger: #ff8b74; --ok: #8fd3a0; --sheet: #1f2b2a; --scrim: rgba(5, 9, 9, .76);
+  --f-display: "Song Myung", "Gowun Batang", serif; --f-body: "Gowun Dodum", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --paper: #efe4c8; --ink: #2b2317;
+}
+body { background: radial-gradient(90% 45% at 50% 0%, #2d413d, var(--bg)) fixed var(--bg); }
+.duo-title, .duo-hero h1, .duo-btn b, .duo-sheet h2, .duo-sheet h3, .duo-panel h2, .duo-result .big { font-weight: 400; }
+#duo-game { display: flex; flex-direction: column; gap: 12px; }
+#duo-game > .duo-btn { flex: none; }
+.mark-c { width: 156px; height: 116px; }
+.cb-top h2 { margin: 0; font-family: var(--f-display); font-weight: 400; font-size: 26px; line-height: 1.25; }
+.cb-top p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+.cb-lead { margin: 0; font-size: 15px; line-height: 1.7; text-wrap: pretty; }
+.cb-nav { display: flex; flex-wrap: wrap; gap: 6px; }
+.cb-nav button { flex: 1 1 auto; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); font: inherit; font-size: 14px; padding: 4px 10px; white-space: nowrap; }
+.cb-nav button[aria-pressed=true] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.cb-nav hr { flex-basis: 100%; height: 0; margin: 0; border: none; }
+.cb-names small, .cb-say, .cb-doc, .cb-lead, .cb-text, .cb-end { word-break: keep-all; overflow-wrap: anywhere; }
+.cb-scene { position: relative; border-radius: 12px; overflow: hidden; }
+.cb-scene > img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; }
+.cb-pin { position: absolute; width: 40px; height: 40px; margin: -20px 0 0 -20px; border: none; background: none; padding: 0; display: grid; place-items: center; }
+.cb-pin i { font-style: normal; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 700; line-height: 1; background: var(--accent); color: var(--accent-fg); border: 2px solid #1b1405; box-sizing: border-box; box-shadow: 0 2px 6px #0008; }
+.cb-pin.seen i { background: #223230; color: var(--accent); border-color: var(--accent); }
+.cb-pin.his i { background: #dfe5e2; color: #26302e; border-color: #26302e; }
+.cb-pin.his.seen i { background: #5a6765; color: #dfe5e2; }
+.cb-key { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--muted); }
+.cb-key b { color: var(--fg); font-weight: 400; }
+.cb-doc { background: var(--paper); color: var(--ink); border-radius: 4px; padding: 16px; font-size: 16px; line-height: 1.75; white-space: pre-line; font-family: "Gowun Batang", serif; }
+.cb-doc mark, .cb-say mark { background: none; color: inherit; font-weight: 700; border-bottom: 2px solid #c98a1c; }
+.cb-say { font-size: 16px; line-height: 1.75; white-space: pre-line; }
+.cb-say mark { border-color: var(--accent); }
+.cb-face { display: flex; gap: 12px; align-items: flex-start; }
+.cb-face img { width: 104px; height: 104px; border-radius: 10px; flex: none; }
+.cb-pic { width: 100%; height: auto; border-radius: 8px; display: block; }
+.cb-sec { background: var(--paper); color: var(--ink); border-radius: 6px; padding: 14px 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.cb-sec h3 { margin: 0; font-family: var(--f-display); font-weight: 400; font-size: 19px; display: flex; gap: 8px; align-items: baseline; }
+.cb-sec h3 span { margin-left: auto; font-family: var(--f-body); font-size: 13px; color: #6b5c3d; }
+.cb-sec.ok h3 span { color: #1f6b3a; font-weight: 700; }
+.cb-sec.no h3 span { color: #a33020; }
+.cb-names { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px 8px; }
+.cb-names > div { display: flex; flex-direction: column; gap: 4px; align-items: center; min-width: 0; }
+.cb-names img { width: 84px; height: 84px; border-radius: 8px; }
+.cb-names small { font-size: 12px; line-height: 1.3; text-align: center; color: #5d4f35; }
+.cb-text { margin: 0; font-size: 17px; line-height: 2.35; font-family: "Gowun Batang", serif; }
+.cb-hole { font: inherit; font-size: 16px; line-height: 1.3; min-height: 34px; min-width: 66px; padding: 3px 10px; border-radius: 6px; border: 1.5px dashed #8a6a2a; background: #fbf5e4; color: var(--ink); }
+.cb-hole.full { border-style: solid; background: #f6dfa4; }
+.cb-sec.ok .cb-hole { border: none; border-bottom: 2px solid #1f6b3a; border-radius: 0; background: none; font-weight: 700; padding: 0 2px; min-width: 0; min-height: 0; }
+.cb-names .cb-hole { width: 100%; box-sizing: border-box; padding: 3px 4px; }
+.cb-bank { display: flex; flex-wrap: wrap; gap: 8px; }
+.cb-bank button { min-height: 44px; padding: 6px 14px; border-radius: 8px; border: 1px solid #b89a5c; background: var(--paper); color: var(--ink); font: inherit; font-size: 16px; }
+.cb-bank button.on { background: #f0c564; }
+.cb-end { white-space: pre-line; line-height: 1.85; font-size: 16px; margin: 0; }
+.cb-h { margin: 0; font-family: var(--f-display); font-weight: 400; font-size: 26px; text-align: center; color: var(--accent); }
+.cb-hints { margin: 0; padding-left: 22px; line-height: 1.75; font-size: 15px; display: flex; flex-direction: column; gap: 6px; }
+</style>
+</head>
+<body>
+<div class="duo" id="app"></div>
+<div id="layer"></div>
+<script src="../shared/duo.js?v=dev"></script>
+<script src="../shared/portrait.js?v=dev"></script>
+<script src="cases.js?v=dev"></script>
+<script src="engine.js?v=dev"></script>
+<script src="art.js?v=dev"></script>
+<script>
+(() => {
+"use strict";
+const { esc, josa } = DuoUtil, E = window.CASEB, D = window.CASEDATA, A = window.CaseArt;
+const uri = (inner, vb) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}">${inner}</svg>`)}`;
+const cache = {}, once = (k, f) => cache[k] || (cache[k] = f());
+const sceneSrc = (ch, v) => once("s" + ch + v, () => uri(A.scene(E.C[ch].views[v].art, E.C[ch].people), "0 0 360 270"));
+const faceSrc = (ch, p) => once("f" + ch + p, () => uri(`<rect width="100" height="100" fill="${E.C[ch].people[p].old ? "#cdb98f" : "#b9c6bb"}"/>${window.Portrait.face(E.C[ch].people[p].f)}`, "0 0 100 100"));
+const picSrc = k => once("p" + k, () => uri(A.pic(k), "0 0 320 180"));
+const rich = s => esc(s).replace(/\[\[\w:([^\]]+)\]\]/g, "<mark>$1</mark>");
+const mins = ms => { const m = Math.max(1, Math.round(ms / 60000)); return m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간 ${m % 60}분`; };
+const bat = w => { const c = w.charCodeAt(w.length - 1); return c >= 0xac00 && c <= 0xd7a3 ? (c - 0xac00) % 28 : 0; };
+const tail = (j, w) => { if (!j) return ""; const [a, b] = j.split(","); if (!w) return a === "이다" ? "이다" : `${a}(${b})`; if (a === "로") return bat(w) && bat(w) !== 8 ? b : a; return bat(w) ? a : b; };
+
+const MARK = `<img class="mark-c" alt="" src="${uri(`<rect x="14" y="10" width="104" height="98" rx="4" fill="#efe4c8"/><g stroke="#8d7b55" stroke-width="3" stroke-linecap="round"><path d="M26 28H70M92 28H106M26 48H46M26 68H86M26 88H60M84 88H106"/></g><rect x="74" y="20" width="14" height="15" rx="3" fill="#fbf5e4" stroke="#8a6a2a" stroke-width="2" stroke-dasharray="3 2"/><rect x="50" y="40" width="46" height="16" rx="3" fill="#f6dfa4" stroke="#8a6a2a" stroke-width="2"/><rect x="64" y="80" width="16" height="15" rx="3" fill="#fbf5e4" stroke="#8a6a2a" stroke-width="2" stroke-dasharray="3 2"/><circle cx="112" cy="70" r="24" fill="#a9d0cb55" stroke="#e5b04c" stroke-width="6"/><path d="M129 88L148 108" stroke="#e5b04c" stroke-width="9" stroke-linecap="round"/>`, "0 0 156 116")}">`;
+
+const seenN = (g, v) => E.C[g.ch].spots.filter((s, i) => s.v === v && !g.open.includes(i)).length;
+function sceneView(g, ctx, v) {
+  const c = E.C[g.ch], all = g.phase !== "play";
+  const pins = c.spots.map((s, i) => { if (s.v !== v) return ""; const o = E.owner(g, i), mine = o === ctx.me || all, seen = g.open.includes(i); return `<button class="cb-pin ${mine ? "" : "his"} ${seen ? "seen" : ""}" style="left:${s.x / 3.6}%;top:${s.y / 2.7}%" data-a="spot" data-i="${i}" aria-label="${esc(mine || seen ? s.t : ctx.names[o] + " 님이 볼 곳")}"><i>${mine ? (seen ? "✓" : "!") : esc([...ctx.names[o]].slice(-1)[0] || "?")}</i></button>`; }).join("");
+  return `<div class="cb-scene"><img alt="${esc(c.views[v].name)}" src="${sceneSrc(g.ch, v)}">${pins}</div>
+    ${all || g.solo ? "" : `<p class="cb-key"><span><b>!</b> 내가 볼 곳</span><span><b>✓</b> 본 곳 (다시 볼 수 있어요)</span><span><b>글자</b> 상대만 볼 수 있는 곳</span></p>`}`;
+}
+function board(g, ctx) {
+  const c = E.C[g.ch], spect = ctx.me < 0, hole = (s, b, x) => { const w = g.slots[E.key(s, b)]; return `<button class="cb-hole ${w ? "full" : ""}" data-a="hole" data-s="${s}" data-b="${b}" ${spect || g.ok.includes(s) ? "disabled" : ""} aria-label="빈칸 ${b + 1}${w ? ": " + esc(w) : ""}">${w ? esc(w) : "&nbsp;"}</button>`; };
+  return c.board.map((sec, s) => {
+    const st = E.status(g, s), bl = E.BL[g.ch][s], left = bl.filter((_, b) => !g.slots[E.key(s, b)]).length;
+    const note = { ok: "모두 맞았어요", empty: `빈칸 ${left}개`, near: "두 칸 이하로 틀렸어요", no: bl.length > 3 ? "세 칸 넘게 틀렸어요" : "어딘가 틀렸어요" }[st];
+    let k = 0;
+    const inner = sec.names ? `<div class="cb-names">${bl.map((x, b) => `<div><img alt="" src="${faceSrc(g.ch, x.p)}"><small>${esc(c.people[x.p].t)}</small>${hole(s, b, x)}</div>`).join("")}</div>`
+      : `<p class="cb-text">${sec.text.split(/(\{[^}]+\})/).map(t => { if (t[0] !== "{") return esc(t); const b = k++, x = bl[b]; return hole(s, b, x) + esc(tail(x.j, g.slots[E.key(s, b)])); }).join("")}</p>`;
+    return `<section class="cb-sec ${st === "ok" ? "ok" : st === "near" || st === "no" ? "no" : ""}"><h3>${esc(sec.title)}<span>${note}</span></h3>${inner}</section>`;
+  }).join("");
+}
+function spotSheet(g, ctx, i) {
+  const s = E.C[g.ch].spots[i], b = rich(s.s);
+  const html = s.k === "doc" ? `<div class="cb-doc">${b}</div>` : s.p ? `<div class="cb-face"><img alt="" src="${faceSrc(g.ch, s.p)}"></div><div class="cb-say">${b}</div>` : `${s.pic ? `<img class="cb-pic" alt="" src="${picSrc(s.pic)}">` : ""}<div class="cb-say">${b}</div>`;
+  ctx.sheet(`<h2>${esc(s.t)}</h2>${html}${g.solo || g.phase !== "play" ? "" : `<p class="sub">이건 내 폰에만 보여요. 말로 알려 주세요.</p>`}`, { keep: true, label: s.t });
+}
+
+const game = {
+  id: "casebook", title: "빈칸 사건부", mark: MARK,
+  tagline: "사건 현장에서 본 것을 서로 이야기하고, 모은 낱말로 진실의 빈칸을 채워요.",
+  players: [2, 3, 4], solo: true,
+  options: [{ id: "ch", label: "사건", def: "0", choices: E.C.map((c, i) => ({ v: String(i), label: `${i + 1}. ${c.title}${i ? " (앞 사건을 푼 뒤에)" : ""}` })) }],
+  setup(players, o, env) { return E.setup(players, { ch: +(o.ch || 0), solo: !!(env && env.solo), now: Date.now() }); },
+  apply(g, seat, a) { return E.apply(g, seat, a, a.now || 0); },
+  result(g) {
+    if (g.phase !== "over") return null;
+    return { title: "모든 사건 해결!", html: `<table class="duo-table"><tbody><tr><td>걸린 시간</td><td class="num">${mins(g.end - g.start)}</td></tr><tr><td>연 힌트</td><td class="num">${g.total.hints}개</td></tr><tr><td>틀린 채로 채운 횟수</td><td class="num">${g.total.tries}번</td></tr></tbody></table>` };
+  },
+  render(ctx) {
+    const g = ctx.g, ui = ctx.ui, c = E.C[g.ch], k = g.start + "-" + g.ch;
+    if (ui.k !== k) { ui.k = k; ui.at = 0; ui.arm = false; }
+    const nav = [...c.views.map((v, i) => [i, v.name + (seenN(g, i) ? ` ${seenN(g, i)}` : "")]), ["board", "사건 기록"], ["hint", "힌트"]];
+    let body;
+    if (ui.at === "board") body = `${g.phase === "play" ? `<p class="cb-key">빈칸을 누르면 지금까지 모은 낱말이 나와요. 낱말과 기록은 모두 함께 써요.</p>` : ""}${board(g, ctx)}`;
+    else if (ui.at === "hint") body = `<p class="cb-key">막혔을 때 하나씩 여세요. 연 힌트는 모두에게 보여요.</p><ol class="cb-hints">${c.hints.slice(0, g.hints).map(h => `<li>${esc(h)}</li>`).join("")}</ol>${ctx.me < 0 || g.phase !== "play" ? "" : g.hints < c.hints.length ? `<button class="duo-btn" data-a="hint"><b>${ui.arm ? "정말 열까요? 한 번 더 누르기" : `${g.hints + 1}번 힌트 열기`}</b><span>모두 ${c.hints.length}개</span></button>` : `<p class="cb-key">힌트를 모두 열었어요.</p>`}`;
+    else body = `${ui.at === 0 ? `<p class="cb-lead">${esc(c.lead)}</p>` : ""}${sceneView(g, ctx, ui.at)}`;
+    const end = g.phase === "play" ? "" : `<h2 class="cb-h">사건 해결!</h2><p class="cb-end">${esc(c.end)}</p>${ctx.me < 0 || g.phase === "over" ? "" : `<button class="duo-btn primary" data-a="next"><b>${g.ch < E.C.length - 1 ? `다음 사건으로: ${esc(E.C[g.ch + 1].title)}` : "사건부 덮기"}</b><span>${g.ch < E.C.length - 1 ? "오늘은 여기까지 해도 돼요. 저장돼 있어요" : "걸린 시간과 힌트 수를 봐요"}</span></button>`}`;
+    return `<div class="cb-top"><h2>${g.ch + 1}. ${esc(c.title)}</h2><p>${esc(c.date)}</p></div>${end}<div class="cb-nav">${nav.map(([v, t]) => `${v === "board" ? "<hr>" : ""}<button data-a="go" data-k="${v}" aria-pressed="${ui.at === v}">${esc(t)}</button>`).join("")}</div>${body}`;
+  },
+  onClick(el, ctx) {
+    const g = ctx.g, ui = ctx.ui, d = el.dataset, a = d.a;
+    if (a === "go") { ui.at = /^\d+$/.test(d.k) ? +d.k : d.k; ui.arm = false; ctx.rerender(); return; }
+    if (a === "spot") {
+      const i = +d.i, o = E.owner(g, i);
+      if (o !== ctx.me && g.phase === "play") { ctx.toast(ctx.me < 0 ? "구경 중에는 볼 수 없어요" : `${ctx.names[o]} 님만 볼 수 있어요. 무엇이 있는지 물어보세요`); return; }
+      if (!g.open.includes(i)) ctx.act({ type: "open", i });
+      spotSheet(g, ctx, i); return;
+    }
+    if (ctx.me < 0) return;
+    if (a === "hole") {
+      const s = +d.s, b = +d.b, x = E.BL[g.ch][s][b], cur = g.slots[E.key(s, b)], ws = E.words(g).filter(w => w.c === x.c);
+      ctx.sheet(`<h2>${x.p ? esc(E.C[g.ch].people[x.p].t) + "의 이름은?" : "빈칸에 넣을 낱말"}</h2>${x.p ? `<div class="cb-face"><img alt="" src="${faceSrc(g.ch, x.p)}"></div>` : ""}${ws.length ? `<div class="cb-bank">${ws.map(w => `<button class="${w.w === cur ? "on" : ""}" data-a="put" data-s="${s}" data-b="${b}" data-w="${esc(w.w)}">${esc(w.w)}</button>`).join("")}</div>` : `<p>아직 모은 낱말이 없어요. 현장을 먼저 살펴보세요.</p>`}${cur ? `<button class="duo-pill" style="align-self:flex-start" data-a="put" data-s="${s}" data-b="${b}">비우기</button>` : ""}`, { keep: true, label: "낱말 고르기" });
+    } else if (a === "put") { ctx.closeSheet(); ctx.act({ type: "put", s: +d.s, b: +d.b, w: d.w === undefined ? null : d.w }); }
+    else if (a === "hint") { if (!ui.arm) { ui.arm = true; ctx.rerender(); } else { ui.arm = false; ctx.act({ type: "hint", n: g.hints }); ctx.rerender(); } }
+    else if (a === "next") { ctx.act({ type: "next", now: Date.now() }); window.scrollTo(0, 0); }
+  },
+  changed(prev, g, ctx) {
+    if (g.ch !== prev.ch) { window.scrollTo(0, 0); return; }
+    if (g.phase === "solved" && prev.phase === "play") { ctx.closeSheet(); window.scrollTo(0, 0); ctx.toast("사건을 풀었어요!"); }
+    else if (g.ok.length > prev.ok.length) ctx.toast(`‘${E.C[g.ch].board[g.ok[g.ok.length - 1]].title}’ 모두 맞았어요!`);
+    else if (g.open.length > prev.open.length) { const n = E.words(g).length - E.words(prev).length; if (n) ctx.toast(`낱말 ${n}개를 모았어요`); }
+    else if (g.hints > prev.hints) ctx.toast("힌트가 열렸어요");
+  },
+  rules: `
+  <p>둘이 전화나 옆자리에서 <b>이야기하며</b> 사건을 푸는 협력 추리예요. 사건은 모두 <b>세 개</b>이고 이야기가 이어지니 차례대로 하세요.</p>
+  <h3>하는 법</h3>
+  <ul><li>현장 그림의 <b>! 표시</b>를 눌러 살펴봐요. 단서는 둘이 <b>나눠</b> 가져서, 상대 단서는 내 폰에 보이지 않아요. 본 것을 말로 알려 주세요.</li>
+  <li>밑줄 친 낱말은 자동으로 모여요. 낱말은 모두 함께 써요.</li>
+  <li><b>사건 기록</b>에서 빈칸을 눌러 낱말을 넣어요. 얼굴 밑에는 이름을, 문장에는 알맞은 말을 채워요.</li>
+  <li>한 묶음을 다 채우면 맞았는지 나와요. 어느 칸이 틀렸는지는 안 알려 줘요. 몇 번이든 다시 채울 수 있어요.</li></ul>
+  <h3>도움말</h3>
+  <ul><li>말을 그대로 믿지 말고, 그림과 다른 단서로 확인하세요.</li>
+  <li>앞 사건의 인물이 다시 나와요. 기억해 두면 도움이 돼요.</li>
+  <li>진행은 저장돼요. 사건 사이에 쉬었다 해도 돼요. 시간 제한은 없어요.</li>
+  <li>답을 알면 끝나는 게임이라 처음 한 번이 제일 재밌어요. 혼자 연습으로 먼저 풀지 말고 같이 하세요.</li></ul>
+  <h3>이 게임은</h3>
+  <p>낱말을 모아 빈칸을 채우는 방식은 <b>황금 우상 사건</b>에서 빌렸어요. 사건과 인물, 그림은 모두 새로 지었어요.</p>`,
+};
+Duo(game);
+})();
+</script>
+</body>
+</html>
