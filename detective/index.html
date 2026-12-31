@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>백로 탐정 사무소</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Song+Myung&family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&display=swap">
+<link rel="stylesheet" href="../shared/duo.css?v=dev">
+<style>
+/* Layout: a desk with four things on it — map, newspaper, directory, notebook. */
+:root {
+  color-scheme: dark;
+  --bg: #1b1a27; --panel: #2a2839; --line: rgba(226, 220, 240, .2); --fg: #f3eff2; --muted: #b3adc0;
+  --accent: #f08a62; --accent-fg: #2c0d02; --danger: #ff8f8a; --ok: #8fd3a0; --sheet: #242231; --scrim: rgba(7, 6, 12, .78);
+  --f-display: "Song Myung", "Gowun Batang", serif; --f-body: "Gowun Dodum", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --paper: #ece3d0; --ink: #26211b;
+}
+body { background: radial-gradient(90% 45% at 50% 0%, #3a3350, var(--bg)) fixed var(--bg); }
+.duo-title, .duo-hero h1, .duo-btn b, .duo-sheet h2, .duo-sheet h3, .duo-panel h2, .duo-result .big { font-weight: 400; }
+#duo-game { display: flex; flex-direction: column; gap: 12px; }
+#duo-game .duo-btn, .duo-sheet .duo-btn { flex: none; }
+.mark-d { width: 150px; height: 120px; }
+.de-top h2 { margin: 0; font-family: var(--f-display); font-weight: 400; font-size: 25px; line-height: 1.25; }
+.de-top p, .de-note { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; word-break: keep-all; }
+.de-txt { margin: 0; white-space: pre-line; font-size: 16px; line-height: 1.8; word-break: keep-all; overflow-wrap: anywhere; }
+.de-nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.de-nav button { min-height: 46px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); font: inherit; font-size: 15px; padding: 4px; }
+.de-nav button[aria-pressed=true] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.de-map { position: relative; border-radius: 10px; overflow: hidden; }
+.de-map img { width: 100%; height: auto; display: block; }
+.de-pin { position: absolute; width: 38px; height: 38px; transform: translate(-50%, -50%); border: 0; background: none; padding: 0; display: grid; place-items: center; }
+.de-pin i { font-style: normal; font-size: 12px; font-weight: 700; line-height: 1; padding: 6px 0; width: 32px; text-align: center; border-radius: 6px; background: #26211b; color: #f7f0df; box-shadow: 0 1px 3px #0007; }
+.de-pin.seen i { background: #b3401c; color: #fff; }
+.de-paper { background: var(--paper); color: var(--ink); border-radius: 3px; padding: 14px 16px 18px; display: flex; flex-direction: column; gap: 14px; }
+.de-paper header { border-bottom: 3px double #26211b; padding-bottom: 8px; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.de-paper header b { font-family: var(--f-display); font-weight: 400; font-size: 28px; line-height: 1.1; }
+.de-paper header span { font-size: 13px; color: #5d5342; text-align: right; }
+.de-paper article + article { border-top: 1px solid #a89c84; padding-top: 12px; }
+.de-paper h3 { margin: 0 0 6px; font-family: var(--f-display); font-weight: 400; font-size: 20px; line-height: 1.3; }
+.de-paper h3.big { font-size: 27px; }
+.de-paper p { margin: 0; font-family: "Gowun Batang", serif; font-size: 16px; line-height: 1.75; white-space: pre-line; word-break: keep-all; overflow-wrap: anywhere; }
+.de-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.de-list button { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 6px 4px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--fg); font: inherit; font-size: 16px; text-align: left; }
+.de-list small { color: var(--muted); font-size: 13px; }
+.de-list i { font-style: normal; margin-left: auto; color: var(--accent); font-size: 14px; white-space: nowrap; }
+.de-list button.on { color: var(--accent); }
+.de-h { margin: 8px 0 0; font-family: var(--f-display); font-weight: 400; font-size: 19px; }
+.de-visit { background: var(--panel); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.de-who { display: flex; gap: 12px; align-items: center; }
+.de-who img { width: 92px; height: 92px; border-radius: 10px; flex: none; }
+.de-who h3 { margin: 0; font-family: var(--f-display); font-weight: 400; font-size: 22px; line-height: 1.25; }
+.de-q { background: var(--panel); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.de-q h3 { margin: 0; font-family: var(--f-display); font-weight: 400; font-size: 19px; line-height: 1.35; word-break: keep-all; }
+.de-q button { min-height: 46px; padding: 8px 14px; border-radius: 9px; border: 1px solid var(--line); background: #1b1a27; color: var(--fg); font: inherit; font-size: 15px; text-align: left; word-break: keep-all; }
+.de-q button.on { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.de-q p { margin: 0; font-size: 15px; line-height: 1.55; }
+.de-q .good { color: var(--ok); } .de-q .bad { color: var(--danger); }
+.de-score { margin: 0; text-align: center; font-family: var(--f-display); font-size: 48px; line-height: 1.1; color: var(--accent); }
+.de-hints { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; line-height: 1.6; font-size: 15px; word-break: keep-all; }
+</style>
+</head>
+<body>
+<div class="duo" id="app"></div>
+<div id="layer"></div>
+<script src="../shared/duo.js?v=dev"></script>
+<script src="../shared/portrait.js?v=dev"></script>
+<script src="cases.js?v=dev"></script>
+<script src="engine.js?v=dev"></script>
+<script>
+(() => {
+"use strict";
+const { esc, josa } = DuoUtil, E = window.DET;
+const uri = (inner, vb) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}">${inner}</svg>`)}`;
+const cache = {}, once = (k, f) => cache[k] || (cache[k] = f());
+const BG = { 북: "#c9b8cf", 역: "#c8cfae", 강: "#a9cbd6", 남: "#e3c49c", 항: "#a8c3c0" };
+const face = id => once(id, () => uri(`<rect width="100" height="100" fill="${BG[id[0]]}"/>${window.Portrait.face(E.place(id).f)}`, "0 0 100 100"));
+const HOOD = [["북", "북촌"], ["역", "역전"], ["강", "강"], ["남", "남촌"], ["항", "항구"]];
+const mins = ms => { const m = Math.max(1, Math.round(ms / 60000)); return m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간 ${m % 60}분`; };
+const T = (x, y, t, s, f, e = "") => `<text x="${x}" y="${y}" font-family="serif" font-weight="700" font-size="${s}" text-anchor="middle" fill="${f}" ${e}>${t}</text>`;
+const MAP = uri(`<rect width="360" height="300" fill="#e9dfc6"/>
+  <g stroke="#cdbf9d" stroke-width=".8">${Array.from({ length: 11 }, (_, i) => `<path d="M${30 + i * 30} 0V300"/>`).join("")}${Array.from({ length: 9 }, (_, i) => `<path d="M0 ${30 + i * 30}H360"/>`).join("")}</g>
+  <path d="M352 196C330 192 326 206 344 214C356 222 352 236 360 240V190Z" fill="#8fbac6"/>
+  <g fill="none" stroke="#fbf6e8" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M30 45L75 66L135 60L165 105H45L30 45M105 24L135 60M165 105H195V210M165 105L255 45L330 30M255 45L300 60L330 105L285 120L255 138M30 240L90 255L135 225L75 210M135 225L180 210H225L255 182M210 255L180 210M210 255L285 255L330 285M285 255L300 210L330 240M225 210H300M165 105L285 120"/></g>
+  <path d="M0 146C60 134 110 162 180 152S300 140 360 158V180C300 166 250 178 180 176S60 160 0 172Z" fill="#8fbac6"/><g fill="none" stroke="#cfe5ea" stroke-width="1.500"><path d="M20 156C34 152 46 160 60 156M96 164C110 160 120 168 134 164M288 160C302 156 312 164 326 160"/></g>
+  <path d="M188 146H202V182H188Z" fill="#b3946a"/><path d="M188 146V182M202 146V182" stroke="#6b5231" stroke-width="2.500"/>
+  <path d="M255 142V178" stroke="#6b5231" stroke-width="1.500" stroke-dasharray="3 3"/>
+  ${T(18, 20, "북촌", 13, "#7a4c86")}${T(300, 18, "역전", 13, "#5f7033")}${T(20, 200, "남촌", 13, "#9a5a1c")}${T(254, 290, "항구", 13, "#2f6a66")}${T(160, 168, "해문교", 10, "#4b3b22")}
+  <g transform="translate(20 278)"><path d="M0 0H30" stroke="#26211b" stroke-width="2"/><path d="M0 -4V4M30 -4V4" stroke="#26211b" stroke-width="2"/></g><rect x="54" y="272" width="92" height="14" rx="3" fill="#e9dfc6"/>${T(100, 282, "한 칸 = 걸어서 3분", 9.500, "#26211b")}
+  <path d="M345 60l5 12l-5 -3l-5 3z" fill="#26211b"/>${T(345, 57, "북", 9, "#26211b")}`, "0 0 360 300");
+const MARK = `<img class="mark-d" alt="" src="${uri(`<circle cx="75" cy="58" r="52" fill="#f08a62"/><path d="M62 108V88M82 108V88" stroke="#26211b" stroke-width="4" stroke-linecap="round"/><path d="M40 72C44 52 66 50 78 56C74 40 78 24 92 22C102 21 106 28 104 36C100 34 95 35 95 42C97 58 104 90 74 92C56 93 46 86 28 90C32 84 36 78 40 72Z" fill="#f7f3ea"/><path d="M103 27L134 34L102 37Z" fill="#e2a52c"/><circle cx="96" cy="29" r="2.600" fill="#26211b"/><path d="M78 20C80 4 104 2 110 16L114 20C104 24 88 26 74 24Z" fill="#4d4238"/><path d="M79 16C90 20 102 18 110 14" stroke="#26211b" stroke-width="4" fill="none"/><path d="M52 72C60 82 74 82 82 72" stroke="#c9c1b2" stroke-width="3" fill="none" stroke-linecap="round"/>`, "0 0 150 120")}">`;
+
+const mapView = (g, live) => `<div class="de-map"><img alt="해문시 지도" src="${MAP}">${E.CITY.map(c => `<button class="de-pin ${g.visits.includes(c.id) ? "seen" : ""}" style="left:${c.x / 3.6}%;top:${c.y / 3}%" data-a="place" data-id="${c.id}" aria-label="${esc(c.id + " " + c.t)}"><i>${c.id}</i></button>`).join("")}</div><p class="de-note">${live ? "번지를 누르면 어떤 곳인지 보여요. 빨간 번지는 이미 다녀온 곳이에요." : "빨간 번지는 다녀온 곳이에요."}</p>`;
+function paperView(g, ctx) {
+  const c = E.CASES[g.ch], mine = E.pages(g, ctx.me), all = mine.length === c.paper.length;
+  return `<div class="de-paper"><header><b>해문일보</b><span>${esc(c.date)}<br>${all ? "모든 면" : `${ctx.me + 1}면`}</span></header>${mine.map(i => `<article><h3 class="${c.paper[i].big ? "big" : ""}">${esc(c.paper[i].h)}</h3><p>${esc(c.paper[i].s)}</p></article>`).join("")}${mine.length ? "" : "<p>구경 중에는 신문을 볼 수 없어요.</p>"}</div>${all ? "" : `<p class="de-note">신문을 나눠 가졌어요. 다른 기사는 상대 폰에만 있으니 서로 읽어 주세요.</p>`}`;
+}
+const bookView = g => `<h3 class="de-h">사람</h3><ul class="de-list">${E.FOLK.map(([n, id, job]) => `<li><button data-a="place" data-id="${id}">${esc(n)} <small>${esc(job)}</small><i>${id}${g.visits.includes(id) ? " ✓" : ""}</i></button></li>`).join("")}</ul>${HOOD.map(([k, n]) => `<h3 class="de-h">${n}</h3><ul class="de-list">${E.CITY.filter(c => c.id[0] === k).map(c => `<li><button data-a="place" data-id="${c.id}">${esc(c.t)}<i>${c.id}${g.visits.includes(c.id) ? " ✓" : ""}</i></button></li>`).join("")}</ul>`).join("")}`;
+function logView(g, ctx) {
+  const ui = ctx.ui, c = E.CASES[g.ch], id = ui.open && g.visits.includes(ui.open) ? ui.open : g.visits[g.visits.length - 1];
+  if (!id) return `<p class="de-txt">아직 아무 데도 가지 않았어요. 신문과 인명록을 보고 어디부터 갈지 정하세요.</p>`;
+  const story = `<h3 class="de-h">처음 들은 이야기</h3><p class="de-txt">${esc(c.brief)}</p>`;
+  const k = g.visits.indexOf(id), r = E.reader(g, k), last = k === g.visits.length - 1, show = r === ctx.me || !last || ui.show === id || g.phase !== "play" || ctx.me < 0, p = E.place(id);
+  return `<section class="de-visit"><div class="de-who"><img alt="" src="${face(id)}"><div><h3>${esc(p.t)}</h3><p class="de-note">${id} · ${k + 1}번째로 간 곳</p></div></div>${show ? `${!g.solo && last && r === ctx.me && g.phase === "play" ? `<p class="de-note">이번에는 내가 소리 내어 읽어 줄 차례예요.</p>` : ""}<p class="de-txt">${esc(c.at[id])}</p>` : `<p class="de-txt">${esc(ctx.names[r])} 님이 읽어 줄 차례예요. 귀 기울여 들어 보세요.</p><button class="duo-pill" style="align-self:flex-start" data-a="show" data-id="${id}">나도 글로 보기</button>`}</section>
+    ${g.visits.length > 1 ? `<h3 class="de-h">다녀온 곳</h3><ul class="de-list">${g.visits.map((v, i) => `<li><button class="${v === id ? "on" : ""}" data-a="log" data-id="${v}">${i + 1}. ${esc(E.place(v).t)}<i>${v}</i></button></li>`).reverse().join("")}</ul>` : ""}${story}`;
+}
+const label = (q, v) => (v === undefined ? "" : q.k === "opt" ? q.o[v] : q.k === "place" ? `${E.place(v).t} (${v})` : v);
+function askView(g, ctx) {
+  const c = E.CASES[g.ch], live = ctx.me >= 0;
+  return `<p class="de-txt">백로 선생이 묻는다. “자, 자네들의 결론은?” 함께 의논해서 답을 고르세요. 이제 새로운 곳에는 갈 수 없어요.</p>${c.ask.map((q, i) => `<section class="de-q"><h3>${i + 1}. ${esc(q.q)}</h3>${q.k === "opt" ? q.o.map((o, v) => `<button class="${g.ans[i] === v ? "on" : ""}" data-a="ans" data-i="${i}" data-v="${v}">${esc(o)}</button>`).join("") : `<button class="${g.ans[i] ? "on" : ""}" data-a="choose" data-i="${i}">${g.ans[i] ? esc(label(q, g.ans[i])) : q.k === "place" ? "장소 고르기" : "사람 고르기"}</button>`}</section>`).join("")}${live ? `<button class="duo-btn primary" data-a="submit" ${c.ask.some((_, i) => g.ans[i] === undefined) ? "disabled" : ""}><b>${ctx.ui.sure ? "정말 낼까요? 한 번 더 누르기" : "결론 내기"}</b><span>내면 고칠 수 없어요</span></button>` : ""}`;
+}
+const rank = n => (n >= 90 ? "백로 선생이 모자를 벗었다" : n >= 70 ? "훌륭한 탐정" : n >= 45 ? "쓸 만한 조수" : "다음 사건에서 만나요");
+function doneView(g, ctx) {
+  const c = E.CASES[g.ch], s = E.score(g);
+  return `<p class="de-score">${s.total}점</p><p class="de-note" style="text-align:center">정답 ${s.base}점${s.over ? ` − 더 간 곳 ${s.over}점` : ""}${s.hint ? ` − 힌트 ${s.hint}점` : ""} · ${rank(s.total)}</p><p class="de-txt">${esc(c.end)}</p>
+    ${c.ask.map((q, i) => `<section class="de-q"><h3>${i + 1}. ${esc(q.q)}</h3><p class="${s.right[i] ? "good" : "bad"}">${s.right[i] ? "맞음" : "틀림"} · ${esc(label(q, g.ans[i]))}${s.right[i] ? ` (+${q.p}점)` : ""}</p>${s.right[i] ? "" : `<p>정답: ${esc(label(q, q.a))}</p>`}</section>`).join("")}
+    <p class="de-note">두 분은 ${g.visits.length}곳에 갔고, 백로 선생은 ${c.par}곳이면 충분했대요: ${c.best.map(x => E.place(x).t).join(", ")}.</p>${ctx.me >= 0 && g.phase === "done" ? `<button class="duo-btn primary" data-a="close"><b>사건 닫기</b><span>${g.ch < E.CASES.length - 1 ? "다음 사건으로 이어 할 수 있어요" : "점수를 정리해요"}</span></button>` : ""}`;
+}
+const game = {
+  id: "detective", title: "백로 탐정 사무소", mark: MARK,
+  tagline: "신문과 지도를 보고, 어디로 누구를 찾아갈지 함께 정해서 사건을 풀어요.",
+  players: [2, 3, 4], solo: true,
+  options: [{ id: "ch", label: "사건", def: "0", choices: E.CASES.map((c, i) => ({ v: String(i), label: `${i + 1}. ${c.t}` })) }],
+  setup(players, o, env) { const p = env && env.prev; return E.setup(players, { ch: p && p.phase === "over" ? (p.ch + 1) % E.CASES.length : +(o.ch || 0), solo: !!(env && env.solo), now: Date.now() }); },
+  apply: (g, seat, a) => E.apply(g, seat, a),
+  result(g) {
+    if (g.phase !== "over") return null; const s = E.score(g);
+    return { title: `${s.total}점`, html: `<p>${rank(s.total)}</p><table class="duo-table"><tbody><tr><td>맞힌 질문</td><td class="num">${s.right.filter(Boolean).length} / ${s.right.length}</td></tr><tr><td>찾아간 곳</td><td class="num">${g.visits.length}곳</td></tr><tr><td>걸린 시간</td><td class="num">${mins(g.end - g.start)}</td></tr></tbody></table>${g.ch < E.CASES.length - 1 && !g.solo ? `<p class="de-note">‘한 판 더’를 누르면 다음 사건 ‘${esc(E.CASES[g.ch + 1].t)}’로 이어져요.</p>` : ""}` };
+  },
+  render(ctx) {
+    const g = ctx.g, ui = ctx.ui, c = E.CASES[g.ch], live = ctx.me >= 0;
+    if (ui.k !== g.start) Object.assign(ui, { k: g.start, at: "map", open: null, show: null, sure: false, arm: false });
+    const tabs = [["map", "지도"], ["paper", "신문"], ["book", "인명록"], ["log", `수첩${g.visits.length ? " " + g.visits.length : ""}`]];
+    const body = ui.at === "paper" ? paperView(g, ctx) : ui.at === "book" ? bookView(g) : ui.at === "log" ? logView(g, ctx) : mapView(g, g.phase === "play");
+    const nav = `<div class="de-nav">${tabs.map(([k, t]) => `<button data-a="tab" data-k="${k}" aria-pressed="${ui.at === k}">${t}</button>`).join("")}</div>`;
+    const top = `<div class="de-top"><h2>${esc(c.t)}</h2><p>${esc(c.date)}</p></div>`;
+    if (g.phase === "done" || g.phase === "over") return `${top}${doneView(g, ctx)}${nav}${body}`;
+    if (g.phase === "ask") return `${top}${nav}${body}<h3 class="de-h">결론</h3>${askView(g, ctx)}`;
+    return `${top}${g.visits.length ? "" : `<p class="de-txt">${esc(c.brief)}</p>`}${nav}${body}
+      ${g.hints ? `<h3 class="de-h">백로 선생의 쪽지</h3><ul class="de-hints">${c.hints.slice(0, g.hints).map(h => `<li>${esc(h)}</li>`).join("")}</ul>` : ""}
+      ${live && g.visits.length ? `<button class="duo-btn" data-a="ask"><b>${ui.sure ? "정말 결론을 낼까요? 한 번 더 누르기" : "결론 내러 가기"}</b><span>질문 ${c.ask.length}개에 답해요. 그 뒤로는 더 찾아갈 수 없어요</span></button>${g.hints < c.hints.length ? `<button class="duo-pill" style="align-self:center" data-a="hint">${ui.arm ? "정말 볼까요? 한 번 더 누르기" : `힌트 보기 (−${E.HINT}점)`}</button>` : ""}` : ""}`;
+  },
+  onClick(el, ctx) {
+    const g = ctx.g, ui = ctx.ui, d = el.dataset, a = d.a, c = E.CASES[g.ch];
+    if (a !== "ask" && a !== "submit") ui.sure = false; if (a !== "hint") ui.arm = false;
+    if (a === "tab") { ui.at = d.k; ctx.rerender(); return; }
+    if (a === "log") { ui.at = "log"; ui.open = d.id; ctx.closeSheet(); ctx.rerender(); return; }
+    if (a === "show") { ui.show = d.id; ctx.rerender(); return; }
+    if (a === "place") {
+      const p = E.place(d.id), who = E.FOLK.filter(f => f[1] === d.id), been = g.visits.includes(d.id);
+      ctx.sheet(`<h2>${esc(p.t)}</h2><p class="sub">${d.id}번지${who.length ? " · " + who.map(f => `${esc(f[0])}(${esc(f[2])})`).join(", ") : ""}</p>${been ? `<button class="duo-btn" data-a="log" data-id="${d.id}"><b>다시 읽기</b></button>` : ctx.me >= 0 && g.phase === "play" ? `<button class="duo-btn primary" data-a="visit" data-id="${d.id}"><b>여기로 찾아간다</b><span>함께 정했나요? 백로 선생보다 많이 가면 한 곳에 ${E.OVER}점씩 깎여요</span></button>` : ""}`, { keep: true, label: p.t }); return;
+    }
+    if (ctx.me < 0) return;
+    if (a === "visit") { ctx.closeSheet(); ctx.act({ type: "visit", id: d.id }); }
+    else if (a === "hint") { if (!ui.arm) { ui.arm = true; ctx.rerender(); } else { ui.arm = false; ctx.act({ type: "hint", k: g.hints }); } }
+    else if (a === "ask") { if (!ui.sure) { ui.sure = true; ctx.rerender(); } else { ui.sure = false; ctx.act({ type: "ask" }); } }
+    else if (a === "ans") ctx.act({ type: "ans", i: +d.i, v: +d.v });
+    else if (a === "choose") { const q = c.ask[+d.i], cur = g.ans[+d.i]; ctx.sheet(`<h2>${esc(q.q)}</h2><ul class="de-list">${(q.k === "place" ? E.CITY.map(x => [x.id, x.t, x.id]) : E.FOLK.map(f => [f[0], f[0], f[2]])).map(([v, t, s]) => `<li><button class="${cur === v ? "on" : ""}" data-a="pick" data-i="${d.i}" data-v="${esc(v)}">${esc(t)}<i>${esc(s)}</i></button></li>`).join("")}</ul>`, { keep: true, label: "답 고르기" }); }
+    else if (a === "pick") { ctx.closeSheet(); ctx.act({ type: "ans", i: +d.i, v: d.v }); }
+    else if (a === "submit") { if (!ui.sure) { ui.sure = true; ctx.rerender(); } else { ui.sure = false; ctx.act({ type: "submit", now: Date.now() }); } }
+    else if (a === "close") ctx.act({ type: "close" });
+  },
+  changed(prev, g, ctx) {
+    const ui = ctx.ui;
+    if (g.start !== prev.start) { window.scrollTo(0, 0); return; }
+    if (g.visits.length > prev.visits.length) { const id = g.visits[g.visits.length - 1]; ui.at = "log"; ui.open = id; ctx.closeSheet(); ctx.rerender(); window.scrollTo(0, 0); ctx.toast(`${josa(E.place(id).t, "으로", "로")} 갔어요`); }
+    else if (g.phase !== prev.phase) { ctx.closeSheet(); window.scrollTo(0, 0); if (g.phase === "ask") { ui.at = "log"; ctx.rerender(); ctx.toast("이제 결론을 내요"); } }
+    else if (g.hints > prev.hints) ctx.toast("백로 선생의 쪽지가 왔어요");
+  },
+  rules: `
+  <p>둘은 백로 탐정의 조수예요. 정해진 길이 없어요. <b>어디로 누구를 찾아갈지</b> 직접 정하면서 사건을 풀어요. 사건은 두 개이고, 따로 해도 되지만 차례대로 하는 게 좋아요.</p>
+  <h3>하는 법</h3>
+  <ul><li><b>신문</b>: 기사를 둘이 나눠 가져요. 사소해 보이는 기사도 서로 읽어 주세요.</li>
+  <li><b>인명록</b>: 이름으로 번지를 찾아요. 이야기에 나온 이름은 여기서 찾아보세요.</li>
+  <li><b>지도</b>: 번지를 누르고 <b>여기로 찾아간다</b>를 누르면 함께 가요. 그곳의 이야기는 번갈아 소리 내어 읽어 줘요. 거리도 단서가 돼요. 한 칸은 걸어서 3분이에요.</li>
+  <li><b>수첩</b>: 다녀온 곳의 이야기를 언제든 다시 볼 수 있어요.</li></ul>
+  <h3>결론과 점수</h3>
+  <ul><li>다 알아냈다 싶으면 <b>결론 내러 가기</b>를 누르고 질문에 답해요. 모두 맞히면 100점이에요.</li>
+  <li>백로 선생보다 더 많은 곳에 갔다면 한 곳에 ${E.OVER}점, 힌트는 하나에 ${E.HINT}점 깎여요. 덜 갔다고 더 주지는 않아요.</li>
+  <li>처음에는 점수보다 풀어내는 데 집중하세요. 많이 가도 괜찮아요.</li>
+  <li>시간 제한은 없고, 진행은 저장돼요. 답을 알면 끝나는 게임이니 처음부터 같이 하세요.</li></ul>
+  <h3>이 게임은</h3>
+  <p>신문과 인명록, 지도로 갈 곳을 고르는 방식은 보드게임 <b>셜록 홈즈 컨설팅 디텍티브</b>에서 빌렸어요. 도시와 사건은 모두 새로 지었어요.</p>`,
+};
+Duo(game);
+})();
+</script>
+</body>
+</html>
