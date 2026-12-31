@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>폭탄 해체</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&family=Share+Tech+Mono&display=swap">
+<link rel="stylesheet" href="../shared/duo.css?v=0bedcaa">
+<style>
+/* Layout: two different phones. Defuser = a gunmetal case with a red clock and one open module at a time. Expert = a worn paper manual with index tabs. */
+:root {
+  color-scheme: dark;
+  --bg: #14181c; --panel: #222a31; --line: rgba(190, 210, 225, .18); --fg: #eef3f6; --muted: #9babb6;
+  --accent: #ffb52e; --accent-fg: #241700; --danger: #ff6a55; --ok: #59d98c; --sheet: #1d242a; --scrim: rgba(4, 7, 9, .74);
+  --f-display: "Black Han Sans", sans-serif; --f-body: "Gowun Dodum", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; --f-led: "Share Tech Mono", ui-monospace, monospace;
+  --paper: #efe5cf; --ink: #2b2419; --rule: #b9a884;
+}
+body { background: radial-gradient(90% 45% at 50% 0%, #2a343c, var(--bg)) fixed var(--bg); }
+.duo-title, .duo-hero h1, .duo-btn b, .duo-sheet h2, .duo-sheet h3, .duo-panel h2, .duo-result .big { font-weight: 400; letter-spacing: .01em; }
+#duo-game { display: flex; flex-direction: column; gap: 12px; }
+#duo-game > .duo-btn { flex: none; }
+.mark-b { width: 150px; height: 110px; }
+.bb-case { border-radius: 16px; background: #39444d; border: 1px solid #55636e; padding: 10px; display: flex; flex-direction: column; gap: 10px; box-shadow: inset 0 2px 0 rgba(255, 255, 255, .08), 0 10px 24px rgba(0, 0, 0, .35); }
+.bb-top { display: flex; align-items: center; gap: 10px; }
+.bb-clock { font-family: var(--f-led); font-size: 46px; line-height: 1; color: #ff4b3a; background: #120605; border-radius: 8px; padding: 8px 14px; min-width: 116px; text-align: center; font-variant-numeric: tabular-nums; }
+.bb-x { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #cbd6dd; }
+.bb-x i { font-style: normal; font-family: var(--f-led); font-size: 24px; letter-spacing: 4px; color: #6f7e89; line-height: 1; }
+.bb-x i b { color: #ff4b3a; font-weight: 400; }
+.bb-side { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.bb-side > div { background: #2b343b; border-radius: 8px; padding: 6px 10px; font-size: 14px; min-width: 0; }
+.bb-side small { display: block; font-size: 12px; color: #a9b8c2; }
+.bb-side .ser { font-family: var(--f-led); font-size: 20px; letter-spacing: 2px; }
+.bb-lampv { display: inline-flex; align-items: center; gap: 4px; margin-right: 8px; white-space: nowrap; }
+.bb-lampv::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid #8798a3; }
+.bb-lampv.on::before { background: #ffe27a; border-color: #ffe27a; }
+.bb-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: 6px; }
+.bb-tabs button { min-height: 46px; border-radius: 10px; border: 1px solid #55636e; background: #2b343b; font: inherit; font-size: 14px; padding: 4px; }
+.bb-tabs button[aria-pressed=true] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.bb-tabs button.done { color: var(--ok); }
+.bb-tabs button.done[aria-pressed=true] { color: #0d2b18; background: var(--ok); }
+.bb-mod { background: #242c32; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 12px; min-height: 250px; justify-content: center; position: relative; }
+.bb-mod p { margin: 0; font-size: 14px; color: #b9c6cf; }
+.bb-mod .duo-btn { flex: none; }
+.bb-man table.fx { table-layout: fixed; }
+.bb-solved { text-align: center; font-family: var(--f-display); font-size: 26px; color: var(--ok) !important; }
+.bb-wire { display: block; width: 100%; border: none; background: none; padding: 0; min-height: 44px; }
+.bb-wire img { width: 100%; height: 44px; display: block; }
+.bb-big { display: grid; place-items: center; }
+.bb-big img { width: 190px; height: 190px; display: block; }
+.bb-row { display: flex; gap: 8px; }
+.bb-row > * { flex: 1; }
+.bb-key { min-height: 56px; border-radius: 10px; border: 1px solid #66757f; background: #e9e4d6; color: #22201b; font: inherit; font-size: 19px; padding: 6px; }
+.bb-key[disabled] { background: #7f9a86; }
+.bb-key.dark { background: #323d45; color: var(--fg); }
+.bb-sym { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.bb-sym .bb-key { min-height: 104px; display: grid; place-items: center; }
+.bb-sym img { width: 76px; height: 76px; }
+.bb-pads { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.bb-pad { height: 88px; border-radius: 12px; border: 3px solid #11161a; padding: 0; overflow: hidden; background: #11161a; }
+.bb-pad img { width: 100%; height: 100%; display: block; object-fit: fill; opacity: .38; }
+.bb-pad.lit img, .bb-pad:active img { opacity: 1; }
+.bb-led { font-family: var(--f-led); font-size: 64px; text-align: center; background: #0b1410; color: #7dffb0; border-radius: 10px; padding: 8px; line-height: 1.1; }
+.bb-show { font-size: 30px; text-align: center; background: #0b1410; color: #7dffb0; border-radius: 10px; min-height: 46px; padding: 8px; }
+.bb-steps { display: flex; gap: 6px; justify-content: center; }
+.bb-steps i { width: 26px; height: 6px; border-radius: 3px; background: #4b5963; }
+.bb-steps i.on { background: var(--ok); }
+.bb-maze { width: 100%; max-width: 270px; margin: 0 auto; display: block; }
+.bb-dpad { display: grid; grid-template-columns: repeat(3, 62px); grid-template-rows: repeat(2, 50px); gap: 6px; justify-content: center; }
+.bb-dpad button { border-radius: 10px; border: 1px solid #66757f; background: #323d45; font-size: 20px; padding: 0; }
+.bb-dpad button:nth-child(1) { grid-column: 2; }
+.bb-dpad button:nth-child(2) { grid-column: 1; grid-row: 2; }
+.bb-dpad button:nth-child(3) { grid-column: 2; grid-row: 2; }
+.bb-dpad button:nth-child(4) { grid-column: 3; grid-row: 2; }
+.bb-cols { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.bb-cols > div { display: flex; flex-direction: column; gap: 6px; }
+.bb-cols span { font-size: 32px; text-align: center; background: #0b1410; color: #7dffb0; border-radius: 8px; padding: 6px 0; }
+.bb-light { width: 92px; height: 92px; border-radius: 50%; background: #4a4022; border: 4px solid #11161a; margin: 0 auto; }
+.bb-light.lit { background: #ffe27a; box-shadow: 0 0 34px #ffd84a; }
+.bb-strip { height: 26px; border-radius: 6px; }
+.shake { animation: bbshake .38s; }
+@keyframes bbshake { 20% { transform: translateX(-9px); } 45% { transform: translateX(8px); } 70% { transform: translateX(-5px); } }
+.bb-man { background: var(--paper); color: var(--ink); border-radius: 6px 14px 14px 6px; padding: 16px 14px 20px; display: flex; flex-direction: column; gap: 12px; font-size: 15px; line-height: 1.6; box-shadow: 0 10px 24px rgba(0, 0, 0, .4); }
+.bb-man h2 { margin: 0; font-family: var(--f-display); font-weight: 400; font-size: 24px; }
+.bb-man h3 { margin: 6px 0 0; font-size: 16px; font-weight: 700; }
+.bb-man p { margin: 0; }
+.bb-man ol, .bb-man ul { margin: 0; padding-left: 22px; }
+.bb-man li { padding: 3px 0; }
+.bb-man table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+.bb-man th, .bb-man td { border: 1px solid var(--rule); padding: 6px 5px; text-align: center; font-weight: 400; }
+.bb-man th { background: #dfd0b0; }
+.bb-man .cols { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+.bb-man .cols > div { border: 1px solid var(--rule); border-radius: 6px; display: flex; flex-direction: column; align-items: center; }
+.bb-man .cols img { width: 100%; max-width: 46px; aspect-ratio: 1; }
+.bb-man .mz { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.bb-man .mz img { width: 100%; display: block; }
+.bb-man .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.bb-man .chips span { border: 1px solid var(--rule); border-radius: 6px; padding: 2px 8px; }
+.bb-man .pat { display: block; width: 100%; max-width: 150px; height: 20px; margin: 0 auto; }
+.bb-roles { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.bb-roles > div { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--panel); display: flex; align-items: center; gap: 12px; }
+.bb-roles img { width: 44px; height: 44px; flex: none; }
+.bb-roles b { font-family: var(--f-display); font-weight: 400; font-size: 18px; display: block; overflow-wrap: anywhere; }
+.bb-roles span { font-size: 14px; color: var(--muted); }
+.bb-h { margin: 0; font-family: var(--f-display); font-weight: 400; font-size: 28px; text-align: center; }
+.bb-c { margin: 0; text-align: center; color: var(--muted); font-size: 15px; text-wrap: balance; }
+.bb-stagepic { display: block; width: 100%; border-radius: 14px; }
+</style>
+</head>
+<body>
+<div class="duo" id="app"></div>
+<div id="layer"></div>
+<script src="../shared/duo.js?v=0bedcaa"></script>
+<script src="engine.js?v=0bedcaa"></script>
+<script>
+(() => {
+"use strict";
+const { esc, store, rnd, josa } = DuoUtil;
+const B = window.BOMB, W = B.W;
+const uri = (inner, vb) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" ${/^0 0 100 60$/.test(vb) ? 'preserveAspectRatio="none"' : ""}>${inner}</svg>`)}`;
+const HEX = { 빨강: "#e23b32", 파랑: "#2f7de0", 노랑: "#f4c623", 하양: "#f5f3ec", 검정: "#15171a", 초록: "#25a85a" };
+
+/* 말로 설명하기 까다로운 기호 26개 */
+const SY = [
+  "M30 8a14 14 0 1 0 .1 0M30 36V54M20 46H40", "M12 50L30 10L48 50M20 36H52", "M14 12C50 12 50 30 30 30S10 48 48 50", "M10 30a20 20 0 0 1 40 0M10 30H50M30 30V52", "M16 10V50M16 14C46 10 46 32 16 30M30 30L46 50",
+  "M12 14H48L12 48H48M22 31H38", "M30 8V52M14 20C14 40 46 40 46 20", "M30 8L50 30L30 52L10 30ZM30 24a6 6 0 1 0 .1 0", "M12 12C12 60 48 60 48 12M30 12V34", "M46 12C14 4 10 34 30 30S46 56 14 48",
+  "M10 20H50M10 40H50M20 8L14 52M44 8L38 52", "M30 10a20 20 0 1 0 20 20M50 12L30 30", "M14 50V14L46 50V14", "M12 30H48M30 12a4 4 0 1 0 .1 0M30 42a4 4 0 1 0 .1 0", "M18 8C40 20 40 24 18 32C44 36 40 50 18 52",
+  "M30 52V24M30 24C10 24 12 6 30 14C48 6 50 24 30 24", "M12 12H48V48H12ZM12 12L48 48", "M42 10C10 14 10 46 42 50M14 30H40", "M10 44C20 10 24 10 30 30S42 50 50 16", "M30 8V52M12 18L48 42M48 18L12 42",
+  "M16 10H44M30 10V36a8 8 0 1 1 -8 -8", "M14 48V26a16 16 0 0 1 32 0V48M22 48V30H38V48", "M12 16L30 30L12 44M30 16L48 30L30 44", "M30 8C8 24 8 40 30 52C52 40 52 24 30 8M30 22V40", "M10 14H36a10 10 0 0 1 0 20H20V52M20 34L46 52", "M14 10V34C14 56 46 56 46 34V10M8 24H52",
+];
+const symSrc = i => uri(`<path d="${SY[i]}" fill="none" stroke="#22201b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`, "0 0 60 60");
+const swatch = c => uri(`<rect width="100" height="60" fill="${HEX[c]}"/>`, "0 0 100 60");
+
+const MARK = `<img class="mark-b" alt="" src="${uri(`<rect x="10" y="26" width="130" height="74" rx="12" fill="#3f4b55" stroke="#66757f" stroke-width="3"/><rect x="26" y="40" width="62" height="30" rx="5" fill="#120605"/><text x="57" y="63" font-family="monospace" font-weight="700" font-size="22" text-anchor="middle" fill="#ff4b3a">4:59</text><circle cx="112" cy="55" r="15" fill="#e23b32" stroke="#11161a" stroke-width="3"/><path d="M26 84H70M26 91H70" stroke="#f4c623" stroke-width="4" stroke-linecap="round"/><path d="M82 87H124" stroke="#2f7de0" stroke-width="4" stroke-linecap="round"/><path d="M75 26V14C75 4 95 4 95 12" fill="none" stroke="#ffb52e" stroke-width="4" stroke-linecap="round"/>`, "0 0 150 110")}">`;
+const ICON = {
+  bomb: uri(`<circle cx="21" cy="28" r="14" fill="#e23b32"/><path d="M29 16l5-6c3-3 7 0 6 3" fill="none" stroke="#ffb52e" stroke-width="3" stroke-linecap="round"/><circle cx="17" cy="24" r="3.5" fill="#fff" opacity=".7"/>`, "0 0 44 44"),
+  book: uri(`<path d="M22 11C16 7 9 7 5 9V35C9 33 16 33 22 37C28 33 35 33 39 35V9C35 7 28 7 22 11Z" fill="#efe5cf"/><path d="M22 11V37M10 16h7M10 22h7M27 16h7M27 22h7" stroke="#7a6b4c" stroke-width="2"/>`, "0 0 44 44"),
+};
+
+/* ── 소리: 누른 뒤부터, 끌 수 있어요 ── */
+let ac = null, mute = store.get("duo-bomb-mute", false);
+function beep(f, ms, type = "square", v = .05) {
+  if (mute) return;
+  try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === "suspended") ac.resume(); const o = ac.createOscillator(), k = ac.createGain(); o.type = type; o.frequency.value = f; k.gain.setValueAtTime(v, ac.currentTime); k.gain.exponentialRampToValueAtTime(.0001, ac.currentTime + ms / 1000); o.connect(k).connect(ac.destination); o.start(); o.stop(ac.currentTime + ms / 1000); } catch (e) {}
+}
+const buzz = p => { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} };
+
+/* ── 설명서 문장 ── */
+const extraText = c => ({ odd: "일련번호 마지막 숫자가 홀수", even: "일련번호 마지막 숫자가 짝수", vowel: "일련번호에 모음(A E I O U)이 있음", bat: `배터리가 ${c.n}개 이상`, port: `‘${c.v}’ 단자가 있음`, lamp: `‘${c.v}’ 램프가 켜져 있음` }[c.k]);
+const nth = i => ["첫", "두", "세", "네", "다섯", "여섯"][i] + " 번째";
+const CUT = a => a.k === "nth" ? `<b>${nth(a.i)}</b> 전선을 자른다` : `<b>${a.k === "lastof" ? "맨 아래" : "맨 위"} ${a.c}</b> 전선을 자른다`;
+const COND = r => ({ none: `${r.c} 전선이 하나도 없고`, one: `${r.c} 전선이 딱 하나고`, many: `${r.c} 전선이 둘 이상이고`, last: `맨 아래 전선이 ${r.c}이고`, first: `맨 위 전선이 ${r.c}이고` }[r.k]);
+const fin = s => s.replace(/고$/, "면");
+const PLACE6 = ["왼쪽 위", "오른쪽 위", "왼쪽 가운데", "오른쪽 가운데", "왼쪽 아래", "오른쪽 아래"];
+function manualPage(M, k) {
+  if (k === "case") return `<h2>먼저: 폭탄 옆면</h2><p>다른 장의 규칙에 옆면 정보가 필요할 때가 있어요. 폭탄을 맡은 사람에게 물어보세요.</p><ul><li><b>일련번호</b>: 영어와 숫자 여섯 자리</li><li><b>배터리</b> 개수</li><li><b>단자</b>: ${B.PORTS.join(", ")}</li><li><b>램프</b>: 이름과 켜졌는지 꺼졌는지</li></ul><h3>기본</h3><p>장치를 전부 해체하면 성공이에요. 실수가 세 번이면 터져요. 장치는 어떤 순서로 풀어도 돼요.</p>`;
+  if (k === "wire") return `<h2>전선</h2><p>전선은 위에서부터 세요. 개수에 맞는 표에서 <b>위에서부터 처음 맞는 줄</b>만 따라요. 하나만 자르면 돼요.</p>${[3, 4, 5, 6].map(n => `<h3>전선이 ${n}개일 때</h3><ol>${M.wire[n].map(r => `<li>${r.k === "else" ? "다 아니면" : r.extra ? `${COND(r)} ${extraText(r.extra).replace(/있음$/, "있으면").replace(/(홀수|짝수)$/, "$1면").replace(/이상$/, "이상이면")}` : fin(COND(r))}, ${CUT(r.act)}.</li>`).join("")}</ol>`).join("")}`;
+  if (k === "button") return `<h2>버튼</h2><p><b>위에서부터 처음 맞는 줄</b>을 따라요.</p><ol>${M.button.map(r => { const w = [r.c && `${r.c} 버튼`, r.l && `글자가 ‘${r.l}’`, r.extra && extraText(r.extra)].filter(Boolean); return `<li>${w.length ? w.join(" + ") : "다 아니면"}: <b>${r.hold ? "꾹 누르고 있는다" : "짧게 누른다"}</b></li>`; }).join("")}</ol><h3>꾹 누르고 있을 때</h3><p>버튼 아래에 색 띠가 켜져요. <b>시계 어디든 아래 숫자가 보일 때</b> 떼요.</p><table><tr>${B.STRIP.map(c => `<th>${c}</th>`).join("")}</tr><tr>${B.STRIP.map(c => `<td><b>${M.strip[c]}</b></td>`).join("")}</tr></table>`;
+  if (k === "symbol") return `<h2>기호</h2><p>폭탄의 기호 네 개가 <b>모두 들어 있는 세로줄</b>은 하나뿐이에요. 그 줄을 찾아 <b>위에 있는 것부터</b> 차례로 눌러요.</p><div class="cols">${M.columns.map(c => `<div>${c.map(s => `<img alt="" src="${symSrc(s)}">`).join("")}</div>`).join("")}</div>`;
+  if (k === "maze") return `<h2>미로</h2><p>동그라미 두 개의 자리로 어느 미로인지 찾아요. 폭탄에는 <b>벽이 안 보여요.</b> 벽에 부딪히면 실수예요. 네모를 세모까지 데려가세요.</p><div class="mz">${M.mazes.map(z => `<img alt="미로" src="${mazeSrc(z)}">`).join("")}</div>`;
+  if (k === "simon") return `<h2>불빛</h2><p>깜빡인 색을 그대로 누르지 말고, 표에서 <b>바꾼 색</b>을 순서대로 눌러요. 성공할 때마다 하나씩 길어져서 넷까지 가요. 실수하면 지금 단계부터 다시.</p>${[1, 0].map(v => `<h3>일련번호에 모음(A E I O U)이 ${v ? "있을 때" : "없을 때"}</h3><table><tr><th>깜빡인 색</th>${B.PAD.map(c => `<th>${c}</th>`).join("")}</tr>${M.simon[v].map((p, i) => `<tr><th>실수 ${i}번</th>${p.map(c => `<td>${c}</td>`).join("")}</tr>`).join("")}</table>`).join("")}`;
+  if (k === "pass") return `<h2>암호</h2><p>칸마다 글자를 돌려 단어를 만들어요. 만들 수 있는 단어는 아래 목록에서 <b>하나뿐</b>이에요.</p><div class="chips">${M.pass.slice().sort((a, b) => a.localeCompare(b, "ko")).map(w => `<span>${w}</span>`).join("")}</div>`;
+  if (k === "memory") return `<h2>기억</h2><p>네 단계예요. 큰 숫자를 보고 눌러요. <b>누른 자리와 숫자를 단계마다 적어 두세요.</b> 실수하면 1단계부터 다시.</p>${M.memory.map((s, i) => `<h3>${i + 1}단계</h3><table>${s.map((r, d) => `<tr><th style="width:92px">큰 숫자 ${d + 1}</th><td>${r.k === "pos" ? `왼쪽에서 <b>${r.i + 1}번째</b> 자리` : r.k === "num" ? `숫자 <b>${r.n}</b>` : r.k === "samepos" ? `${r.s + 1}단계에 누른 것과 같은 <b>자리</b>` : `${r.s + 1}단계에 누른 것과 같은 <b>숫자</b>`}</td></tr>`).join("")}</table>`).join("")}`;
+  if (k === "word") return `<h2>말귀</h2><p>세 번 맞혀야 해요. <b>먼저</b> 화면의 말로 어느 자리를 볼지 정하고, <b>다음으로</b> 그 자리 버튼의 말을 아래 목록에서 찾아요. 목록 앞에서부터 봐서 폭탄에 <b>처음 나오는 말</b>을 눌러요.</p><h3>1. 화면의 말 → 읽을 자리</h3><table class="fx">${B.SHOW.reduce((o, w, i) => { if (i % 2 === 0) o.push([]); o[o.length - 1].push(w); return o; }, []).map(r => `<tr>${r.map(w => `<th>${w || "(꺼짐)"}</th><td>${PLACE6[M.show[w]]}</td>`).join("")}</tr>`).join("")}</table><h3>2. 그 버튼의 말 → 누를 말</h3><table>${B.SAY.map(w => `<tr><th style="width:52px">${w}</th><td style="text-align:left">${M.say[w].join(", ")}</td></tr>`).join("")}</table>`;
+  return `<h2>신호</h2><p>불이 짧게, 길게 깜빡이는 걸 되풀이해요. 한참 꺼져 있다가 켜질 때가 처음이에요. 맞는 <b>번호</b>로 맞춰서 보내요.</p><table><tr><th>신호</th><th>번호</th></tr>${M.lamp.map(l => `<tr><td><img class="pat" alt="${[...l.p].map(c => c === "1" ? "길게" : "짧게").join(" ")}" src="${patSrc(l.p)}"></td><td><b>${chName(l.ch)}</b></td></tr>`).join("")}</table>`;
+}
+const chName = c => (101 + c * 3) + "번";
+const patSrc = p => { let x = 4; return uri([...p].map(c => { const w = c === "1" ? 22 : 7, r = `<rect x="${x}" y="6" width="${w}" height="8" rx="4" fill="#2b2419"/>`; x += w + 7; return r; }).join(""), "0 0 172 20"); };
+const cx = c => 15 + (c % W) * 30, cy = c => 15 + Math.floor(c / W) * 30;
+function mazeSrc(z) {
+  let w = `M1 1H179V179H1Z`;
+  for (let c = 0; c < W * W; c++) { const x = c % W, y = Math.floor(c / W); if (x < W - 1 && !z.open[B.edge(c, c + 1)]) w += `M${(x + 1) * 30} ${y * 30}v30`; if (y < W - 1 && !z.open[B.edge(c, c + W)]) w += `M${x * 30} ${(y + 1) * 30}h30`; }
+  return uri(`<rect width="180" height="180" fill="#f8f1e0"/>${dots("#8d7c59")}${z.marks.map(m => `<circle cx="${cx(m)}" cy="${cy(m)}" r="10" fill="none" stroke="#1c8a4d" stroke-width="3.5"/>`).join("")}<path d="${w}" stroke="#2b2419" stroke-width="3" fill="none" stroke-linecap="square"/>`, "0 0 180 180");
+}
+const dots = f => Array.from({ length: W * W }, (_, c) => `<circle cx="${cx(c)}" cy="${cy(c)}" r="2" fill="${f}"/>`).join("");
+
+/* ── 폭탄 쪽 ── */
+function moduleBody(g, x, m) {
+  if (x.done) return `<p class="bb-solved">해체 완료</p>`;
+  const M = B.manual(g.seed), d = `data-m="${m}"`;
+  if (x.kind === "wire") return x.w.map((c, i) => `<button class="bb-wire" data-a="cut" ${d} data-i="${i}" ${x.cut.includes(i) ? "disabled" : ""} aria-label="${i + 1}번째 ${c} 전선 자르기"><img alt="" src="${uri(`<rect x="0" y="12" width="16" height="20" rx="4" fill="#8b99a3"/><rect x="284" y="12" width="16" height="20" rx="4" fill="#8b99a3"/>${(x.cut.includes(i) ? ["M14 22C50 10 90 30 126 14", "M174 30C210 14 250 32 286 22"] : [`M14 22C90 ${i % 2 ? 6 : 38} 200 ${i % 2 ? 40 : 4} 286 22`]).map(p => `<path d="${p}" fill="none" stroke="#7b8892" stroke-width="13"/><path d="${p}" fill="none" stroke="${HEX[c]}" stroke-width="10"/>`).join("")}`, "0 0 300 44")}"></button>`).join("") + `<p>전선을 누르면 바로 잘려요.</p>`;
+  if (x.kind === "button") return `<div class="bb-big"><img alt="${x.c} 버튼, 글자 ${x.l}" src="${uri(`<circle cx="95" cy="${x.held ? 100 : 96}" r="84" fill="#11161a"/><circle cx="95" cy="${x.held ? 98 : 90}" r="76" fill="${HEX[x.c]}"/><circle cx="95" cy="${x.held ? 98 : 90}" r="64" fill="none" stroke="#000" opacity=".15" stroke-width="3"/><text x="95" y="${x.held ? 111 : 103}" text-anchor="middle" font-family="sans-serif" font-weight="800" font-size="36" fill="${x.c === "하양" || x.c === "노랑" ? "#22201b" : "#fff"}">${x.l}</text>`, "0 0 190 190")}"></div>${x.held ? `<img class="bb-strip" alt="${x.strip} 띠" src="${swatch(x.strip)}"><button class="duo-btn primary center" data-a="release" ${d}><b>손 떼기</b><span>띠 색을 말해 주고, 떼는 순간 시계를 보세요</span></button>` : `<div class="bb-row"><button class="bb-key dark" data-a="tap" ${d}>짧게 누르기</button><button class="bb-key dark" data-a="hold" ${d}>꾹 누르기</button></div>`}`;
+  if (x.kind === "symbol") return `<div class="bb-sym">${x.keys.map(s => `<button class="bb-key" data-a="sym" ${d} data-s="${s}" ${x.hit.includes(s) ? "disabled" : ""} aria-label="기호"><img alt="" src="${symSrc(s)}"></button>`).join("")}</div>`;
+  if (x.kind === "maze") return `<img class="bb-maze" alt="미로" src="${uri(`<rect width="180" height="180" rx="8" fill="#0b1410"/>${dots("#4f7a62")}${M.mazes[x.z].marks.map(q => `<circle cx="${cx(q)}" cy="${cy(q)}" r="10" fill="none" stroke="#59d98c" stroke-width="3"/>`).join("")}<path d="M${cx(x.goal)} ${cy(x.goal) - 8}l8 14h-16z" fill="#ff4b3a"/><rect x="${cx(x.at) - 5.5}" y="${cy(x.at) - 5.5}" width="11" height="11" fill="#fff"/>`, "0 0 180 180")}"><div class="bb-dpad">${[["↑", -W, "위"], ["←", -1, "왼쪽"], ["↓", W, "아래"], ["→", 1, "오른쪽"]].map(([t, v, n]) => `<button data-a="move" ${d} data-v="${v}" aria-label="${n}">${t}</button>`).join("")}</div>`;
+  if (x.kind === "simon") return `<div class="bb-pads">${B.PAD.map(c => `<button class="bb-pad" data-a="pad" ${d} data-c="${c}" aria-label="${c}"><img alt="" src="${swatch(c)}"></button>`).join("")}</div><div class="bb-steps">${[1, 2, 3, 4].map(i => `<i class="${i < x.step ? "on" : ""}"></i>`).join("")}</div><p style="text-align:center">${x.pos ? `${x.pos}번째까지 눌렀어요` : "깜빡이는 순서를 보세요"}</p>`;
+  if (x.kind === "pass") return `<div class="bb-cols">${x.cols.map((c, i) => `<div><button class="bb-key dark" data-a="roll" ${d} data-i="${i}" data-v="-1" aria-label="${i + 1}번째 칸 앞 글자">▲</button><span>${c[(ui0.at || x.at)[i]]}</span><button class="bb-key dark" data-a="roll" ${d} data-i="${i}" data-v="1" aria-label="${i + 1}번째 칸 다음 글자">▼</button></div>`).join("")}</div><button class="duo-btn primary center" data-a="pass" ${d}><b>이 암호로 보내기</b></button>`;
+  if (x.kind === "memory") return `<div class="bb-led">${x.show}</div><div class="bb-row">${x.keys.map((n, i) => `<button class="bb-key" data-a="mem" ${d} data-i="${i}" style="font-size:26px">${n}</button>`).join("")}</div><div class="bb-steps">${[0, 1, 2, 3].map(i => `<i class="${i < x.step ? "on" : ""}"></i>`).join("")}</div>`;
+  if (x.kind === "word") return `<div class="bb-show">${x.show || "&nbsp;"}</div><div class="bb-pads">${x.keys.map((w, i) => `<button class="bb-key" data-a="word" ${d} data-i="${i}">${w}</button>`).join("")}</div><div class="bb-steps">${[0, 1, 2].map(i => `<i class="${i < x.step ? "on" : ""}"></i>`).join("")}</div>`;
+  return `<div class="bb-light" id="bb-light"></div><div class="bb-row" style="align-items:center"><button class="bb-key dark" data-a="ch" data-v="-1" aria-label="앞 번호">◀</button><div class="bb-show" style="flex:2">${chName(ui0.ch ?? x.at)}</div><button class="bb-key dark" data-a="ch" data-v="1" aria-label="다음 번호">▶</button></div><button class="duo-btn primary center" data-a="send" ${d}><b>이 번호로 보내기</b></button>`;
+}
+let ui0 = {}, live = null;                                     // 지금 화면에 떠 있는 판(시계와 깜빡임용)
+function bombView(g, ui) {
+  const b = g.bomb, x = b.mods[ui.m];
+  return `<div class="bb-case" id="bb-case"><div class="bb-top"><div class="bb-clock" id="bb-clock" role="timer">${B.clockText(g, Date.now())}</div><div class="bb-x">실수<i aria-label="실수 ${g.strikes}번">${[0, 1, 2].map(i => i < g.strikes ? "<b>X</b>" : "-").join("")}</i></div><button class="duo-pill" data-a="mute" style="margin-left:auto">${mute ? "소리 꺼짐" : "소리 켜짐"}</button></div>
+    <div class="bb-side"><div><small>일련번호</small><span class="ser">${b.serial}</span></div><div><small>배터리</small>${b.bat}개</div><div><small>단자</small>${b.ports.join(", ") || "없음"}</div><div><small>램프</small>${b.lamps.map(l => `<span class="bb-lampv ${l.on ? "on" : ""}">${l.v} ${l.on ? "켜짐" : "꺼짐"}</span>`).join("")}</div></div>
+    <div class="bb-tabs">${b.mods.map((q, i) => `<button data-a="mod" data-i="${i}" aria-pressed="${ui.m === i}" class="${q.done ? "done" : ""}">${B.NAME[q.kind]}${q.done ? " ✓" : ""}</button>`).join("")}</div>
+    <div class="bb-mod" id="bb-mod">${moduleBody(g, x, ui.m)}</div></div>`;
+}
+const manualView = (g, ui) => `<div class="bb-tabs">${["case", ...B.KINDS].map(k => `<button data-a="page" data-k="${k}" aria-pressed="${ui.page === k}">${k === "case" ? "옆면" : B.NAME[k]}</button>`).join("")}</div><article class="bb-man">${manualPage(B.manual(g.seed), ui.page)}</article>`;
+
+const boomPic = uri(`<rect width="320" height="150" fill="#2a1512"/><path d="M160 8l18 34 38-22-10 42 52 2-42 26 34 34-50-8-4 30-36-26-36 26-4-30-50 8 34-34-42-26 52-2-10-42 38 22z" fill="#ff8a2b"/><path d="M160 34l11 24 26-12-8 26 32 4-26 16 18 22-31-6-22 20-22-20-31 6 18-22-26-16 32-4-8-26 26 12z" fill="#ffe27a"/>`, "0 0 320 150");
+const wonPic = uri(`<rect width="320" height="150" fill="#1c3a2b"/><rect x="86" y="38" width="148" height="84" rx="12" fill="#3f4b55" stroke="#66757f" stroke-width="3"/><rect x="104" y="54" width="66" height="32" rx="5" fill="#0b1410"/><path d="M118 70l9 9 20-19" fill="none" stroke="#59d98c" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="203" cy="70" r="16" fill="#59d98c" stroke="#11161a" stroke-width="3"/><path d="M104 104C120 96 128 112 140 102M156 106C168 98 176 110 186 102" stroke="#f4c623" stroke-width="5" stroke-linecap="round" fill="none"/>`, "0 0 320 150");
+const secText = s => s >= 60 ? `${Math.floor(s / 60)}분${s % 60 ? " " + s % 60 + "초" : ""}` : `${s}초`;
+
+const game = {
+  id: "bomb", title: "폭탄 해체", mark: MARK,
+  tagline: "한 명은 폭탄만, 한 명은 설명서만 보여요. 말로만 알려 주면서 같이 해체하세요.",
+  players: [2, 3, 4], solo: true,
+  options: [
+    { id: "time", label: "시간", def: "easy", choices: [{ v: "easy", label: "넉넉하게" }, { v: "real", label: "빠듯하게" }, { v: "none", label: "제한 없음" }] },
+    { id: "stage", label: "어디부터", def: "0", choices: B.STAGES.map((s, i) => ({ v: String(i), label: `${i + 1}단계${i === 0 ? " (처음이면 여기)" : ` (장치 ${s.n}개)`}` })) },
+  ],
+  setup(players, o, env) { return B.setup(players, { seed: rnd(1e9), stage: +(o.stage || 0), time: o.time, solo: !!(env && env.solo) }); },
+  apply(g, seat, a) { return B.apply(g, seat, a); },
+  result(g) { return g.phase === "over" ? { title: "여덟 폭탄 모두 해체!", html: `<p style="text-align:center">터뜨린 폭탄은 ${g.booms}개예요. 다시 하면 폭탄도 설명서도 새로 바뀌어요.</p>` } : null; },
+  render(ctx) {
+    const g = ctx.g, ui = ctx.ui, mine = ctx.me === g.def; ui0 = ui; live = { g, ctx, mine };
+    const key = g.seed + "-" + g.stage + "-" + g.tries; if (ui.key !== key) { ui.key = key; ui.m = 0; ui.at = null; ui.ch = null; ui.page = ui.page || "case"; ui.side = "bomb"; }
+    const who = g.solo ? "" : ctx.names[g.def], st = B.STAGES[g.stage];
+    if (g.phase === "won" || g.phase === "boom" || g.phase === "over") {
+      const w = g.phase !== "boom";
+      return `<img class="bb-stagepic" alt="" src="${w ? wonPic : boomPic}"><h2 class="bb-h">${w ? "해체 성공!" : "쾅!"}</h2><p class="bb-c">${w ? `${g.stage + 1}단계를 ${secText(g.end)} 만에 풀었어요. 실수는 ${g.strikes}번.` : `${esc(g.why)}. 장치 ${g.bomb.mods.filter(q => q.done).length}/${g.bomb.mods.length}개를 풀었어요.`}</p>${ctx.me < 0 || g.phase === "over" ? "" : `<button class="duo-btn primary" data-a="next"><b>${w ? (g.stage === 7 ? "마무리하기" : `${g.stage + 2}단계로`) : "새 폭탄으로 다시"}</b><span>${g.solo ? "설명서는 그대로예요" : "역할은 서로 바뀌고, 설명서는 그대로예요"}</span></button>`}`;
+    }
+    if (g.phase === "ready") {
+      const news = g.stage < 4 ? st.must.map(k => B.NAME[k]).join(", ") : "";
+      return `<h2 class="bb-h">${g.stage + 1}단계</h2><p class="bb-c">장치 ${g.bomb.mods.length}개 · ${g.limit ? secText(g.limit) : "시간 제한 없음"}${news ? `<br>새로 나와요: ${news}` : ""}</p>
+        ${g.solo ? `<p class="bb-c">혼자 연습에서는 폭탄과 설명서를 번갈아 볼 수 있어요.</p>` : `<div class="bb-roles">${ctx.names.map((n, i) => `<div><img alt="" src="${i === g.def ? ICON.bomb : ICON.book}"><div><b>${esc(n)}${i === ctx.me ? " (나)" : ""}</b><span>${i === g.def ? "폭탄을 봐요. 보이는 걸 말로 설명하세요" : "설명서를 봐요. 어떻게 할지 알려 주세요"}</span></div></div>`).join("")}</div>`}
+        ${ctx.me < 0 ? "" : `${mine ? `<button class="duo-btn primary" data-a="start"><b>폭탄 열기</b><span>누르는 순간 시계가 가요</span></button>` : `<p class="bb-c">${esc(josa(who, "이", "가"))} 폭탄을 열면 시작해요. 그동안 설명서를 훑어보세요.</p>`}${g.n > 1 ? `<button class="duo-btn" data-a="swap"><b>역할 바꾸기</b><span>폭탄 맡을 사람을 바꿔요</span></button>` : ""}`}
+        ${mine && !g.solo ? "" : ctx.me < 0 ? "" : manualView(g, ui)}`;
+    }
+    if (ctx.me < 0) return `<p class="bb-c">${esc(who)} 님이 폭탄을 해체하고 있어요. 실수 ${g.strikes}번.</p>`;
+    const toggle = g.solo ? `<div class="bb-row"><button class="duo-btn center ${ui.side === "bomb" ? "primary" : ""}" data-a="side" data-k="bomb"><b>폭탄</b></button><button class="duo-btn center ${ui.side === "man" ? "primary" : ""}" data-a="side" data-k="man"><b>설명서</b></button></div>` : "";
+    if (mine && ui.side === "bomb") return toggle + bombView(g, ui);
+    return toggle + (g.solo ? "" : `<p class="bb-c">${esc(josa(who, "이", "가"))} 폭탄을 보고 있어요 · 실수 ${g.strikes}번 · 푼 장치 ${g.bomb.mods.filter(q => q.done).length}/${g.bomb.mods.length}</p>`) + manualView(g, ui);
+  },
+  onClick(el, ctx) {
+    const g = ctx.g, ui = ctx.ui, a = el.dataset.a, d = el.dataset, m = +d.m, now = Date.now(), x = g.bomb.mods[ui.m];
+    if (a === "mute") { mute = !mute; store.set("duo-bomb-mute", mute); ctx.rerender(); return; }
+    if (a === "page") { ui.page = d.k; ctx.rerender(); return; }
+    if (a === "side") { ui.side = d.k; ctx.rerender(); return; }
+    if (a === "mod") { ui.m = +d.i; ui.at = null; ui.ch = null; ctx.rerender(); return; }
+    if (a === "roll") { ui.at = (ui.at || x.at).slice(); ui.at[+d.i] = (ui.at[+d.i] + +d.v + 5) % 5; ctx.rerender(); return; }
+    if (a === "ch") { ui.ch = ((ui.ch ?? x.at) + +d.v + 16) % 16; ctx.rerender(); return; }
+    if (a === "start") { beep(660, 120); ctx.act({ type: "go", now }); window.scrollTo(0, 0); }
+    else if (a === "swap") ctx.act({ type: "swap" });
+    else if (a === "next") { ctx.act({ type: "next" }); window.scrollTo(0, 0); }
+    else if (a === "cut") ctx.act({ type: "cut", m, i: +d.i, now });
+    else if (a === "tap" || a === "hold") { beep(220, 70, "sine", .12); ctx.act({ type: a, m, now }); }
+    else if (a === "release") ctx.act({ type: a, m, now, clock: B.clockText(g, now) });
+    else if (a === "sym") ctx.act({ type: a, m, s: +d.s, now });
+    else if (a === "move") { const to = x.at + +d.v, ok = B.near(x.at).includes(to); if (ok) ctx.act({ type: a, m, to, now }); }
+    else if (a === "pad") { beep({ 빨강: 330, 파랑: 440, 노랑: 550, 초록: 660 }[d.c], 160, "sine", .12); ui.hush = now + 1500; ctx.act({ type: a, m, c: d.c, now }); }
+    else if (a === "pass") ctx.act({ type: a, m, at: ui.at || x.at, now });
+    else if (a === "mem" || a === "word") ctx.act({ type: a, m, i: +d.i, now });
+    else if (a === "send") ctx.act({ type: a, m, ch: ui.ch ?? x.at, now });
+  },
+  changed(prev, g, ctx) {
+    const done = q => q.bomb.mods.filter(x => x.done).length;
+    if (g.phase === "live" && prev.phase === "ready" && ctx.me !== g.def) { ctx.toast("폭탄이 열렸어요! 무엇이 보이는지 물어보세요"); beep(660, 120); }
+    if (prev.phase !== "live") return;
+    if (g.phase === "boom") { beep(70, 900, "sawtooth", .2); buzz([300, 80, 400]); window.scrollTo(0, 0); }
+    else if (g.phase === "won") { beep(660, 140, "sine", .12); setTimeout(() => beep(990, 260, "sine", .12), 140); window.scrollTo(0, 0); }
+    else if (g.strikes > prev.strikes) { beep(120, 350, "sawtooth", .14); buzz(200); ctx.toast(`실수! ${3 - g.strikes}번 남았어요`); const c = document.getElementById("bb-case"); if (c) c.classList.add("shake"); }
+    else if (done(g) > done(prev)) { beep(880, 180, "sine", .12); if (ctx.me === g.def) { ctx.toast("장치 하나 해체!"); } }
+  },
+  rules: `
+  <p>둘이 전화나 옆자리에서 <b>말로만</b> 폭탄을 해체하는 협력 게임이에요. 서로의 화면을 보면 안 돼요.</p>
+  <h3>역할</h3>
+  <ul><li><b>폭탄 담당</b>: 폭탄만 보여요. 무엇이 보이는지 설명하고, 들은 대로 눌러요.</li>
+  <li><b>설명서 담당</b>: 설명서만 보여요. 물어보고, 규칙을 찾아서 알려 줘요. 서넛이 하면 나머지가 모두 설명서를 봐요.</li>
+  <li>폭탄 하나가 끝날 때마다 역할이 바뀌어요. 시작 전에 직접 바꿀 수도 있어요.</li></ul>
+  <h3>폭탄</h3>
+  <ul><li>장치마다 푸는 법이 달라요. 순서는 상관없고, 전부 풀면 성공이에요.</li>
+  <li>실수가 <b>세 번</b>이거나 시간이 다 되면 터져요. 터져도 새 폭탄으로 같은 단계를 다시 할 수 있어요.</li>
+  <li>모두 <b>여덟 단계</b>예요. 네 번째 단계까지 새 장치가 조금씩 나와요.</li>
+  <li>새 게임을 시작하면 폭탄뿐 아니라 <b>설명서까지 새로 바뀌어서</b> 몇 번이든 할 수 있어요. 한 게임 안에서는 설명서가 그대로예요.</li></ul>
+  <h3>시간</h3>
+  <p>처음 화면에서 넉넉하게, 빠듯하게, 제한 없음 중에 골라요. 시계는 폭탄 담당에게만 보여요.</p>
+  <h3>이 게임은</h3>
+  <p>역할을 나눠 말로 해체하는 방식은 <b>Keep Talking and Nobody Explodes</b>에서 빌렸어요. 규칙표와 그림, 단어는 모두 새로 만들었어요.</p>`,
+};
+
+/* 시계, 불빛 순서, 신호등은 화면 전체를 다시 그리지 않고 여기서만 움직여요 */
+let beepAt = -1;
+setInterval(() => {
+  if (!live || live.g.phase !== "live" || !live.mine || !document.getElementById("duo-game")) return;
+  const g = live.g, now = Date.now(), c = document.getElementById("bb-clock");
+  if (g.limit && B.spent(g, now) >= g.limit) { const l = live; live = null; l.ctx.act({ type: "time", now }); return; }
+  if (c) { const t = B.clockText(g, now); if (c.textContent !== t) c.textContent = t; }
+  if (g.limit) { const left = g.limit - B.spent(g, now); if (left <= 30 && beepAt !== left) { beepAt = left; beep(left <= 10 ? 1200 : 900, 50); } }
+  const x = g.bomb.mods[ui0.m]; if (!x || x.done) return;
+  if (x.kind === "simon") {
+    const cyc = x.step * 700 + 1600, t = now % cyc, i = Math.floor(t / 700), on = !x.pos && now > (ui0.hush || 0) && i < x.step && t % 700 < 450 ? x.seq[i] : null;
+    document.querySelectorAll(".bb-pad").forEach(p => p.classList.toggle("lit", p.dataset.c === on));
+  } else if (x.kind === "lamp") {
+    const el = document.getElementById("bb-light"); if (!el) return;
+    const len = [...x.p].map(q => (q === "1" ? 900 : 250)), total = len.reduce((s, q) => s + q + 350, 0) + 2200; let t = now % total, on = false;
+    for (const l of len) { if (t < l) { on = true; break; } t -= l + 350; if (t < 0) break; }
+    el.classList.toggle("lit", on);
+  }
+}, 40);
+Duo(game);
+})();
+</script>
+</body>
+</html>
