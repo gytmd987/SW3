@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>한 장의 도시</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap">
+<link rel="stylesheet" href="../shared/duo.css?v=dev">
+<style>
+/* Layout: the picture is the game; a question strip above it, two actions below it. */
+:root {
+  color-scheme: dark;
+  --bg: #1d2430; --panel: #2a3444; --line: rgba(214, 226, 246, .2); --fg: #f2f6fb; --muted: #aab8ca;
+  --accent: #ffd257; --accent-fg: #2b2003; --danger: #ff8f86; --ok: #86dba0; --sheet: #242d3b; --scrim: rgba(6, 9, 15, .76);
+  --f-display: "Jua", "Apple SD Gothic Neo", sans-serif; --f-body: "Gowun Dodum", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+body { background: var(--bg); }
+.duo-title, .duo-hero h1, .duo-btn b, .duo-sheet h2, .duo-sheet h3, .duo-panel h2, .duo-result .big { font-weight: 400; }
+#duo-game { display: flex; flex-direction: column; gap: 10px; }
+#duo-game .duo-btn { flex: 1 1 0; min-width: 0; }
+.mark-m { width: 176px; height: 116px; border-radius: 12px; }
+.ci-top { display: flex; align-items: baseline; gap: 10px; }
+.ci-top h2 { margin: 0; font-family: var(--f-display); font-weight: 400; font-size: 21px; }
+.ci-top span { margin-left: auto; color: var(--muted); font-size: 14px; white-space: nowrap; }
+.ci-q { background: var(--panel); border-radius: 12px; padding: 12px 14px; font-size: 16px; line-height: 1.55; word-break: keep-all; display: flex; flex-direction: column; gap: 8px; }
+.ci-q p { margin: 0; } .ci-q small { color: var(--ok); font-size: 14px; line-height: 1.5; }
+.ci-map { position: relative; height: max(340px, calc(100dvh - 330px)); border-radius: 12px; overflow: hidden; background: #a6a8b0; }
+.ci-scroll { position: absolute; inset: 0; overflow: auto; touch-action: pan-x pan-y; -webkit-overflow-scrolling: touch; scrollbar-width: none; overscroll-behavior: contain; }
+.ci-scroll::-webkit-scrollbar { display: none; }
+.ci-city { position: relative; transform-origin: 0 0; }
+.ci-city > img { position: absolute; display: block; pointer-events: none; }
+.ci-zoom { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.ci-zoom button, .ci-see { min-width: 44px; height: 44px; border-radius: 10px; border: 2px solid #2c2a33; background: #fff; color: #2c2a33; font-family: var(--f-display); font-size: 22px; line-height: 1; padding: 0 12px; }
+.ci-zoom button { padding: 0; }
+.ci-see { position: absolute; left: 8px; top: 8px; font-size: 15px; background: #6fd0ff; }
+.ci-m { position: absolute; transform: translate(-50%, -50%); pointer-events: none; box-sizing: border-box; border-radius: 50%; }
+.ci-m.pick { width: 64px; height: 64px; border: 5px solid #e0312a; box-shadow: 0 0 0 3px #fff, inset 0 0 0 3px #fff; }
+.ci-m.ping { width: 74px; height: 74px; border: 6px solid #1587d8; box-shadow: 0 0 0 3px #fff, inset 0 0 0 3px #fff; animation: ci-p 1.2s infinite; }
+.ci-m.zone { border: 5px dashed #7a2bd0; background: #7a2bd01c; }
+.ci-m.done { width: 30px; height: 30px; background: #1f8a4c; color: #fff; border: 2px solid #fff; display: grid; place-items: center; font-family: var(--f-display); font-size: 17px; line-height: 1; }
+@keyframes ci-p { 50% { width: 96px; height: 96px; } }
+@media (prefers-reduced-motion: reduce) { .ci-m.ping { animation: none; } }
+.ci-act { display: flex; gap: 8px; }
+.ci-note { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; word-break: keep-all; }
+.ci-end { margin: 0; font-size: 16px; line-height: 1.75; word-break: keep-all; }
+.ci-list { margin: 0; padding-left: 24px; display: flex; flex-direction: column; gap: 6px; font-size: 15px; line-height: 1.55; word-break: keep-all; }
+.ci-h { margin: 0; font-family: var(--f-display); font-weight: 400; font-size: 26px; text-align: center; color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="duo" id="app"></div>
+<div id="layer"></div>
+<script src="../shared/duo.js?v=dev"></script>
+<script src="city.js?v=dev"></script>
+<script src="cases.js?v=dev"></script>
+<script src="engine.js?v=dev"></script>
+<script>
+(() => {
+"use strict";
+const { esc } = DuoUtil, E = window.CITYGAME, M = window.CITY;
+const mins = ms => { const m = Math.max(1, Math.round(ms / 60000)); return m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간 ${m % 60}분`; };
+
+/* ── 지도: 한 번만 만들고, 화면이 다시 그려질 때마다 제자리에 끼운다 ── */
+const COLS = 4, ROWS = 3, ZMAX = 2;
+let box = null, city = null, marks = null, ctxNow = null, pinching = false;
+const view = { z: 0, x: 1200, y: 900 };                      // z 배율, 화면 가운데의 도시 좌표
+const zmin = () => Math.max(.14, box ? box.clientWidth / M.W : 0, box ? box.clientHeight / M.H : 0);   // 빈 곳 없이 꽉 차게
+function build() {
+  box = document.createElement("div"); box.className = "ci-scroll"; box.setAttribute("role", "img"); box.setAttribute("aria-label", "도시 그림. 밀어서 움직이고, 눌러서 한 곳을 골라요");
+  city = document.createElement("div"); city.className = "ci-city";
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    const im = new Image(); im.alt = ""; im.draggable = false; im.decoding = "async";
+    im.src = URL.createObjectURL(new Blob([M.tile(c, r, COLS, ROWS)], { type: "image/svg+xml" }));
+    im.style.cssText = `left:${c * 100 / COLS}%;top:${r * 100 / ROWS}%;width:${100 / COLS + .03}%;height:${100 / ROWS + .03}%`; city.append(im);
+  }
+  marks = document.createElement("div"); city.append(marks); box.append(city);
+  box.addEventListener("scroll", () => { if (!pinching && box.isConnected) keep(); }, { passive: true });
+  box.addEventListener("click", ev => {
+    if (!ctxNow || ctxNow.me < 0) return;
+    const r = city.getBoundingClientRect(), x = Math.round((ev.clientX - r.left) / view.z), y = Math.round((ev.clientY - r.top) / view.z);
+    if (x < 0 || y < 0 || x > M.W || y > M.H) return;
+    ctxNow.ui.pick = { x, y }; ctxNow.rerender();
+  });
+  let p = null;                                               // 두 손가락으로 크게·작게
+  const two = t => { const b = box.getBoundingClientRect(); return { d: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY), x: (t[0].clientX + t[1].clientX) / 2 - b.left, y: (t[0].clientY + t[1].clientY) / 2 - b.top }; };
+  box.addEventListener("touchstart", ev => { if (ev.touches.length !== 2) return; ev.preventDefault(); const t = two(ev.touches); pinching = true; p = { t, cx: (box.scrollLeft + t.x) / view.z, cy: (box.scrollTop + t.y) / view.z, sl: box.scrollLeft, st: box.scrollTop, k: 1, t2: t }; }, { passive: false });
+  box.addEventListener("touchmove", ev => { if (!p || ev.touches.length !== 2) return; ev.preventDefault(); const t = two(ev.touches); p.k = Math.min(ZMAX, Math.max(zmin(), view.z * t.d / p.t.d)) / view.z; p.t2 = t; city.style.transform = `translate(${p.sl + t.x - p.cx * view.z * p.k}px, ${p.st + t.y - p.cy * view.z * p.k}px) scale(${p.k})`; }, { passive: false });
+  const done = ev => { if (!p || ev.touches.length > 1) return; const q = p; p = null; city.style.transform = ""; view.z *= q.k; view.x = q.cx + (box.clientWidth / 2 - q.t2.x) / view.z; view.y = q.cy + (box.clientHeight / 2 - q.t2.y) / view.z; place(); setTimeout(() => { pinching = false; if (game.wait) { game.wait = false; if (ctxNow) ctxNow.rerender(); } }, 60); };
+  box.addEventListener("touchend", done); box.addEventListener("touchcancel", done);
+}
+function keep() { view.x = (box.scrollLeft + box.clientWidth / 2) / view.z; view.y = (box.scrollTop + box.clientHeight / 2) / view.z; }
+function place() { city.style.width = M.W * view.z + "px"; city.style.height = M.H * view.z + "px"; const x = view.x, y = view.y; box.scrollLeft = x * view.z - box.clientWidth / 2; box.scrollTop = y * view.z - box.clientHeight / 2; }
+const zoom = k => { view.z = Math.min(ZMAX, Math.max(zmin(), view.z * k)); place(); keep(); };
+const look = (x, y, z) => { view.x = x; view.y = y; if (z) view.z = Math.max(view.z, z); place(); keep(); };
+function mark(g, ui) {
+  const at = (cls, x, y, inner = "", st = "") => `<div class="ci-m ${cls}" style="left:${x / M.W * 100}%;top:${y / M.H * 100}%;${st}">${inner}</div>`;
+  const s = E.CASES[g.ci].steps; let h = "";
+  s.slice(0, g.step).forEach((q, i) => { h += at("done", q.at[0], q.at[1] - 44 / Math.max(.5, view.z), i + 1); });
+  if (g.hint && g.phase === "play") { const [x, y, r] = E.zone(g); h += at("zone", x, y, "", `width:${r * 2 / M.W * 100}%;aspect-ratio:1`); }
+  if (g.ping) h += at("ping", g.ping.x, g.ping.y); if (ui.pick) h += at("pick", ui.pick.x, ui.pick.y);
+  marks.innerHTML = h; marks.style.cssText = "position:absolute;inset:0;pointer-events:none";
+}
+const MARK = `<img class="mark-m" alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(M.area(300, 728, 372, 245))}">`;
+
+const game = {
+  id: "citymap", title: "한 장의 도시", mark: MARK, wait: false,
+  tagline: "커다란 도시 그림 한 장. 같은 사람의 앞뒤 모습을 찾아 무슨 일이 있었는지 밝혀요.",
+  players: [2, 3, 4], solo: true,
+  options: [{ id: "ci", label: "처음 할 사건", def: "0", choices: E.CASES.map((c, i) => ({ v: String(i), label: `${i + 1}. ${c.t} (${c.lv})` })) }],
+  setup(players, o, env) { return E.setup(players, { ci: +(o.ci || 0), solo: !!(env && env.solo), now: Date.now() }); },
+  apply: (g, seat, a) => E.apply(g, seat, a),
+  holdRender() { if (pinching) game.wait = true; return pinching; },
+  result(g) {
+    if (g.phase !== "over") return null;
+    return { title: "도시가 평화를 되찾았다!", html: `<table class="duo-table"><tbody><tr><td>푼 사건</td><td class="num">${g.solved}개</td></tr><tr><td>헛짚은 횟수</td><td class="num">${g.miss}번</td></tr><tr><td>본 힌트</td><td class="num">${g.hints}개</td></tr><tr><td>걸린 시간</td><td class="num">${mins(g.end - g.start)}</td></tr></tbody></table>` };
+  },
+  render(ctx) {
+    const g = ctx.g, ui = ctx.ui, c = E.CASES[g.ci], live = ctx.me >= 0, key = `${g.start}-${g.ci}-${g.step}`;
+    if (ui.key !== key) { ui.key = key; ui.show = ui.arm = false; ui.pick = null; }
+    const map = `<div class="ci-map"><div data-slot="1"></div>${g.ping && g.ping.by !== ctx.me ? `<button class="ci-see" data-a="see">${esc(ctx.names[g.ping.by])} 님이 가리킨 곳</button>` : ""}<div class="ci-zoom"><button data-a="zoom" data-k="1.45" aria-label="크게">+</button><button data-a="zoom" data-k="0.69" aria-label="작게">−</button></div></div>`;
+    const prev = g.step ? `<small>${esc(c.steps[g.step - 1].a)}</small>` : "";
+    if (g.phase !== "play") return `<div class="ci-top"><h2>${g.ci + 1}. ${esc(c.t)}</h2></div><h3 class="ci-h">사건 해결!</h3><ol class="ci-list">${c.steps.map(s => `<li>${esc(s.a)}</li>`).join("")}</ol><p class="ci-end">${esc(c.end)}</p>${live && g.phase === "solved" ? `<div class="ci-act"><button class="duo-btn primary" data-a="next"><b>${g.ci < E.CASES.length - 1 ? `다음 사건: ${esc(E.CASES[g.ci + 1].t)}` : "마치기"}</b><span>${g.ci < E.CASES.length - 1 ? "쉬었다 해도 돼요. 저장돼 있어요" : "기록을 봐요"}</span></button></div>` : ""}${map}<p class="ci-note">번호는 일이 드러난 순서예요. 그림에서 다시 확인해 보세요.</p>`;
+    const r = E.reader(g), mine = r === ctx.me || !live || ui.show, q = E.step(g).q;
+    return `<div class="ci-top"><h2>${g.ci + 1}. ${esc(c.t)}</h2><span>질문 ${g.step + 1}/${c.steps.length} · 헛짚음 ${g.miss}</span></div>
+      <div class="ci-q">${prev}${mine ? `<p>${esc(q)}</p>${!g.solo && r === ctx.me ? `<p class="ci-note">나에게만 보이는 질문이에요. 읽어 주세요.</p>` : ""}` : `<p>${esc(ctx.names[r])} 님이 다음 질문을 읽어 줄 거예요.</p><button class="duo-pill" style="align-self:flex-start" data-a="show">나도 글로 보기</button>`}</div>${map}
+      ${live ? `<div class="ci-act"><button class="duo-btn primary" data-a="guess" ${ui.pick ? "" : "disabled"}><b>여기예요!</b><span>${ui.pick ? "빨간 동그라미를 답으로" : "그림을 눌러 고르세요"}</span></button>${g.solo ? "" : `<button class="duo-btn" data-a="ping" ${ui.pick ? "" : "disabled"}><b>상대에게 보여 주기</b><span>답은 아직 아니에요</span></button>`}</div>${g.hint ? `<p class="ci-note">보라색 점선 안에 답이 있어요. 안 보이면 그림을 작게 해 보세요.</p>` : `<button class="duo-pill" style="align-self:center" data-a="hint">${ui.arm ? "정말 볼까요? 한 번 더 누르기" : "힌트 보기"}</button>`}` : ""}`;
+  },
+  mounted(root, ctx) {
+    ctxNow = ctx; const slot = root.querySelector("[data-slot]"); if (!slot) return;
+    if (!box) build(); slot.replaceWith(box); view.z = Math.max(view.z, zmin()); place(); mark(ctx.g, ctx.ui);
+  },
+  onClick(el, ctx) {
+    const g = ctx.g, ui = ctx.ui, d = el.dataset, a = d.a;
+    if (a === "zoom") { zoom(+d.k); mark(g, ui); return; }
+    if (a === "see") { if (g.ping) look(g.ping.x, g.ping.y, .8); return; }
+    if (a === "show") { ui.show = true; ctx.rerender(); return; }
+    if (ctx.me < 0) return;
+    if (a === "guess" && ui.pick) { const p = ui.pick; ctx.act({ type: "guess", x: p.x, y: p.y, ci: g.ci, step: g.step, now: Date.now() }); }
+    else if (a === "ping" && ui.pick) { const p = ui.pick; ctx.act({ type: "ping", x: p.x, y: p.y }); ctx.toast("상대 폰에 파란 동그라미로 보여요"); }
+    else if (a === "hint") { if (!ui.arm) { ui.arm = true; ctx.rerender(); } else { ui.arm = false; ctx.act({ type: "hint", step: g.step }); } }
+    else if (a === "next") { ctx.act({ type: "next" }); }
+  },
+  changed(prev, g, ctx) {
+    if (g.start !== prev.start || g.ci !== prev.ci) { window.scrollTo(0, 0); return; }
+    if (g.phase === "solved" && prev.phase === "play") { window.scrollTo(0, 0); ctx.toast("사건 해결!"); }
+    else if (g.step > prev.step) ctx.toast("찾았다!");
+    else if (g.miss > prev.miss) { if (g.last.by === ctx.me) ctx.ui.pick = null; ctx.toast(g.last.by === ctx.me ? "여기는 아니에요" : `${ctx.names[g.last.by]} 님이 짚은 곳은 아니었어요`); if (g.last.by === ctx.me) ctx.rerender(); }
+    else if (g.hint && !prev.hint) { const [x, y] = E.zone(g); view.z = Math.max(.5, zmin()); look(x, y); ctx.toast("보라색 점선 안을 찾아보세요"); }
+    else if (g.ping && (!prev.ping || g.ping.k > prev.ping.k) && g.ping.by !== ctx.me) ctx.toast(`${ctx.names[g.ping.by]} 님이 한 곳을 가리켰어요`);
+  },
+  rules: `
+  <p>두 폰에 똑같은 도시 그림이 있어요. 이 그림에는 <b>시간이 함께</b> 그려져 있어서, 같은 사람이 여러 곳에 나와요. 어떤 곳은 조금 전, 어떤 곳은 조금 뒤의 모습이에요. 앞뒤를 이어 무슨 일이 있었는지 밝혀내세요.</p>
+  <h3>하는 법</h3>
+  <ul><li>질문은 <b>번갈아 한 사람에게만</b> 보여요. 소리 내어 읽어 주고 함께 찾아요.</li>
+  <li>그림은 밀어서 움직이고, 두 손가락이나 <b>+ −</b>로 크게 봐요. 서로 다른 곳을 볼 수 있으니 구역을 나눠 찾아도 좋아요.</li>
+  <li>찾은 곳을 눌러 빨간 동그라미를 놓고 <b>여기예요!</b>를 누르면 답이 돼요.</li>
+  <li><b>상대에게 보여 주기</b>를 누르면 상대 폰에 파란 동그라미가 떠요. “이 사람 맞아?” 하고 물을 때 쓰세요.</li></ul>
+  <h3>도움말</h3>
+  <ul><li>옷, 모자, 신발, 들고 있는 물건을 잘 기억하세요. 비슷하게 입은 사람도 있어요.</li>
+  <li>길을 따라 가까운 곳부터 살펴보면 이어지는 장면이 나와요.</li>
+  <li>사건은 ${E.CASES.length}개예요. 틀려도 지지 않고, 시간 제한도 없어요. 진행은 저장돼요.</li></ul>
+  <h3>이 게임은</h3>
+  <p>큰 그림 속에서 시간을 거슬러 사건을 푸는 방식은 보드게임 <b>마이크로매크로: 크라임 시티</b>에서 빌렸어요. 도시와 사건은 모두 새로 그렸어요.</p>`,
+};
+Duo(game);
+})();
+</script>
+</body>
+</html>
