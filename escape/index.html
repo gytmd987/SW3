@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>방탈출 카드</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Gowun+Dodum&display=swap">
+<link rel="stylesheet" href="../shared/duo.css?v=79d374e">
+<style>
+/* Layout: a tabletop of numbered cards; tapping one turns it over into a large view. */
+:root {
+  color-scheme: dark;
+  --bg: #0e2029; --panel: #193440; --line: rgba(190, 226, 238, .2); --fg: #eef6f7; --muted: #a3bcc5;
+  --accent: #ffd05a; --accent-fg: #2b1f03; --danger: #ff8d78; --ok: #59d98c; --sheet: #16303b; --scrim: rgba(3, 9, 13, .78);
+  --f-display: "Do Hyeon", "Apple SD Gothic Neo", sans-serif; --f-body: "Gowun Dodum", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+body { background: radial-gradient(90% 45% at 50% 0%, #1f4756, var(--bg)) fixed var(--bg); }
+.duo-title, .duo-hero h1, .duo-btn b, .duo-sheet h2, .duo-sheet h3, .duo-panel h2, .duo-result .big { font-weight: 400; }
+#duo-game { display: flex; flex-direction: column; gap: 12px; }
+#duo-game .duo-btn { flex: none; }
+.mark-e { width: 150px; height: 116px; }
+.es-top { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.es-top h2 { margin: 0; font-family: var(--f-display); font-weight: 400; font-size: 24px; }
+.es-top span { margin-left: auto; color: var(--muted); font-size: 14px; }
+.es-msg { margin: 0; padding: 10px 14px; border-radius: 10px; background: #3a2422; color: #ffd9d0; font-size: 15px; line-height: 1.5; word-break: keep-all; }
+.es-txt { margin: 0; font-size: 16px; line-height: 1.7; white-space: pre-line; word-break: keep-all; overflow-wrap: anywhere; }
+.es-note { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; word-break: keep-all; }
+.es-pic { position: relative; border-radius: 12px; overflow: hidden; }
+.es-pic img { display: block; width: 100%; height: auto; }
+.es-tag { position: absolute; transform: translate(-50%, -50%); min-width: 34px; height: 28px; padding: 0 6px; border: 2px solid #0d1b24; border-radius: 8px; font-family: var(--f-display); font-size: 18px; line-height: 1; display: grid; place-items: center; }
+.es-tag::after { content: ""; position: absolute; inset: -9px; }
+.t-r { background: #ff6b5b; color: #2a0703; } .t-b { background: #6db6ff; color: #04182c; } .t-g { background: #cfd9dd; color: #17242a; } .t-l { background: #ffd05a; color: #2b1f03; } .t-m { background: #59d98c; color: #04240f; } .t-p { background: #f3ecd6; color: #2b2317; }
+.es-h { margin: 4px 0 -4px; font-family: var(--f-display); font-weight: 400; font-size: 17px; }
+.es-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; }
+.es-card { border: 2px solid transparent; border-radius: 12px; padding: 0; overflow: hidden; background: var(--panel); color: var(--fg); font: inherit; text-align: left; display: flex; flex-direction: column; min-width: 0; }
+.es-card.new { border-color: var(--accent); }
+.es-card.on { outline: 3px solid #fff; outline-offset: 1px; }
+.es-card .n { display: flex; align-items: center; justify-content: space-between; padding: 4px 9px; font-family: var(--f-display); font-size: 22px; line-height: 1.15; }
+.es-card .n small { font-family: var(--f-body); font-size: 12px; }
+.es-card img { width: 100%; height: auto; display: block; }
+.es-card .t { padding: 6px 8px 8px; font-size: 14px; line-height: 1.3; word-break: keep-all; }
+.es-act { display: flex; gap: 8px; }
+.es-act .duo-btn { flex: 1 1 0 !important; min-width: 0; }
+.es-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.es-pad button, .es-ctl button { min-height: 52px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); font-family: var(--f-display); font-size: 22px; }
+.es-pad .go { background: var(--accent); color: var(--accent-fg); font-size: 18px; }
+.es-pad button:disabled { opacity: .4; }
+.es-out { display: flex; justify-content: center; gap: 8px; }
+.es-out i { font-style: normal; width: 48px; height: 58px; border-radius: 8px; background: #091419; border: 1px solid var(--line); display: grid; place-items: center; font-family: var(--f-display); font-size: 32px; }
+.es-ctl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.es-ctl.two { grid-template-columns: repeat(2, 1fr); }
+.es-ctl button { font-size: 18px; }
+.es-ctl button:disabled { opacity: .45; }
+.es-seq { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.es-seq li { background: #091419; border-radius: 8px; padding: 8px; font-size: 14px; min-height: 40px; }
+.es-seq b { color: var(--ok); font-weight: 400; }
+.es-hints { margin: 0; padding: 0 0 0 20px; display: flex; flex-direction: column; gap: 6px; line-height: 1.6; font-size: 15px; word-break: keep-all; }
+</style>
+</head>
+<body>
+<div class="duo" id="app"></div>
+<div id="layer"></div>
+<script src="../shared/duo.js?v=79d374e"></script>
+<script src="cards.js?v=79d374e"></script>
+<script src="engine.js?v=79d374e"></script>
+<script src="art.js?v=79d374e"></script>
+<script>
+(() => {
+"use strict";
+const { esc } = DuoUtil, E = window.ESC, A = window.EscArt;
+const uri = (inner, vb) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}">${inner}</svg>`)}`;
+const cache = {}, src = k => cache[k] || (cache[k] = uri(A.pic(k), "0 0 360 240"));
+const KIND = { p: "장소", r: "빨강", b: "파랑", g: "단서", l: "자물쇠", m: "기계" };
+const SW = ["가", "나", "다", "라", "마", "바"];
+const mins = ms => { const m = Math.max(1, Math.round(ms / 60000)); return m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간 ${m % 60}분`; };
+const MARK = `<img class="mark-e" alt="" src="${uri(`<g transform="rotate(-12 48 62)"><rect x="16" y="18" width="62" height="86" rx="8" fill="#f6f3ea"/><path d="M16 26a8 8 0 0 1 8-8h46a8 8 0 0 1 8 8v18H16Z" fill="#ff6b5b"/><text x="47" y="39" font-family="sans-serif" font-weight="700" font-size="19" text-anchor="middle" fill="#2a0703">11</text><circle cx="38" cy="74" r="10" fill="none" stroke="#c98a1c" stroke-width="6"/><path d="M48 74H66V82" fill="none" stroke="#c98a1c" stroke-width="6"/></g><g transform="rotate(10 104 60)"><rect x="72" y="14" width="62" height="86" rx="8" fill="#f6f3ea"/><path d="M72 22a8 8 0 0 1 8-8h46a8 8 0 0 1 8 8v18H72Z" fill="#6db6ff"/><text x="103" y="35" font-family="sans-serif" font-weight="700" font-size="19" text-anchor="middle" fill="#04182c">24</text><path d="M94 66V60a9 9 0 0 1 18 0v6" fill="none" stroke="#5b7380" stroke-width="5"/><rect x="88" y="66" width="30" height="24" rx="4" fill="#5b7380"/></g>`, "0 0 150 116")}">`;
+
+const mine = (g, ctx, id) => E.seesAll(E.card(g, id)) || g.solo || E.owner(g, id) === ctx.me || g.phase !== "play";
+const can = (g, ctx, id) => mine(g, ctx, id) || !!(E.card(g, id).mach && ctx.me >= 0);
+const num = id => (/^\d+$/.test(id) ? id : "");
+function cardBtn(g, ctx, id, a = "open") {
+  const c = E.card(g, id), m = mine(g, ctx, id), ui = ctx.ui, isNew = m && !ui.read[id];
+  return `<button class="es-card ${isNew && a === "open" ? "new" : ""} ${a === "pick" && (ui.r === id || ui.b === id) ? "on" : ""}" data-a="${a}" data-id="${id}"><span class="n t-${c.c}">${num(id)}<small>${KIND[c.c]}</small></span>${m ? `<img alt="" src="${src(c.pic)}">` : ""}<span class="t">${m ? esc(c.t) : c.mach ? `${esc(c.t)}<br>조작부 (내가 만져요)` : `${esc(ctx.names[E.owner(g, id)])} 님 카드`}</span></button>`;
+}
+const pad = (len, v, go) => `<div class="es-out" aria-live="polite">${Array.from({ length: len }, (_, i) => `<i>${v[i] || ""}</i>`).join("")}</div><div class="es-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-a="digit" data-n="${n}" data-len="${len}">${n}</button>`).join("")}<button data-a="back" aria-label="한 자리 지우기">지움</button><button data-a="digit" data-n="0" data-len="${len}">0</button><button class="go" data-a="${go}" ${go === "code" ? (v.length === len ? "" : "disabled") : v ? "" : "disabled"}>${go === "code" ? "열기" : "찾기"}</button></div>`;
+
+function machine(g, ctx, id) {
+  const c = E.card(g, id), m = g.mach[id], look = mine(g, ctx, id), touch = ctx.me >= 0 && g.phase === "play" && (g.solo || E.owner(g, id) !== ctx.me), q = E.MACH[c.mach];
+  let out = "";
+  if (look) {
+    if (c.mach === "pump") out += `<img alt="바늘 ${m.d.join(", ")} · 초록 칸 ${q.goal.join(", ")}" src="${uri(A.gauges(m.d, q.goal), "0 0 360 132")}">`;
+    else if (c.mach === "bulbs") out += `<img alt="켜진 전등: ${[0, 1, 2, 3, 4, 5].filter(i => m.b >> i & 1).map(i => i + 1).join(", ") || "없음"}" src="${uri(A.lamps(m.b), "0 0 360 190")}">`;
+    else out += `<p class="es-note">조종판 화면: 지금까지 누른 순서</p><ol class="es-seq">${[0, 1, 2, 3, 4, 5].map(i => `<li>${i + 1}. <b>${m.o[i] === undefined ? "" : esc(q.names[m.o[i]])}</b></li>`).join("")}</ol>`;
+  }
+  if (touch) {
+    const lab = c.mach === "pump" ? ["ㄱ 밸브", "ㄴ 밸브", "ㄷ 밸브", "ㄹ 밸브"] : c.mach === "bulbs" ? SW.map(x => `${x} 스위치`) : q.names;
+    out += `<div class="es-ctl ${q.n === 4 ? "two" : ""}">${lab.map((t, i) => `<button data-a="mach" data-id="${id}" data-i="${i}" ${m.o && m.o.includes(i) ? "disabled" : ""}>${esc(t)}</button>`).join("")}</div><button class="duo-pill" style="align-self:center" data-a="mach" data-id="${id}" data-i="reset">처음으로 되돌리기</button>`;
+  }
+  if (!g.solo && g.phase === "play") out += `<p class="es-note">${look ? `나는 보기만 해요. 만지는 건 ${esc(ctx.names.filter((_, i) => i !== E.owner(g, id)).join(", "))} 님이 해요.` : `나는 만지기만 해요. 무슨 일이 일어나는지는 ${esc(ctx.names[E.owner(g, id)])} 님만 보여요. 물어보세요.`}</p>`;
+  return out;
+}
+function detail(g, ctx, id) {
+  const c = E.card(g, id), look = mine(g, ctx, id), ui = ctx.ui, k = g.hints[id] || 0, live = ctx.me >= 0 && g.phase === "play";
+  const tags = (c.tags || []).filter(t => E.has(g, t[0])).map(([n, x, y]) => `<button class="es-tag t-${E.card(g, n).c}" style="left:${x / 3.6}%;top:${y / 2.4}%" data-a="open" data-id="${n}">${n}</button>`).join("");
+  return `<button class="duo-pill" style="align-self:flex-start" data-a="table">← 카드 모두 보기</button>
+    <div class="es-top"><h2>${num(id)} ${esc(c.t)}</h2><span>${KIND[c.c]}</span></div>
+    ${look && !c.mach ? `<div class="es-pic"><img alt="${esc(c.t)}" src="${src(c.pic)}">${tags}</div>` : ""}
+    ${look ? `<p class="es-txt">${esc(c.x)}</p>` : ""}
+    ${c.mach ? machine(g, ctx, id) : ""}
+    ${c.c === "l" && live && look ? pad(c.len, ui.v, "code") : ""}
+    ${look && !g.solo && !E.seesAll(c) && !c.mach && g.phase === "play" ? `<p class="es-note">이 카드는 내 폰에만 보여요. 말로 알려 주세요.</p>` : ""}
+    ${(look || c.mach) && c.h ? `${k ? `<ul class="es-hints">${c.h.slice(0, k).map(h => `<li>${esc(h)}</li>`).join("")}</ul>` : ""}${live && k < c.h.length ? `<button class="duo-pill" style="align-self:flex-start" data-a="hint" data-id="${id}">${ui.arm === id ? "정말 볼까요? 한 번 더 누르기" : `힌트 보기 (${k + 1}/${c.h.length})`}</button>` : ""}` : ""}`;
+}
+const mixView = (g, ctx) => { const ui = ctx.ui, l = k => g.table.filter(x => E.card(g, x).c === k), r = l("r"), b = l("b"), ok = ui.r !== null && ui.b !== null;
+  return `<button class="duo-pill" style="align-self:flex-start" data-a="table">← 카드 모두 보기</button><p class="es-txt">빨강 하나와 파랑 하나를 골라요. 두 번호를 더한 카드가 있으면 나와요.</p>
+  <h3 class="es-h">빨강</h3>${r.length ? `<div class="es-grid">${r.map(x => cardBtn(g, ctx, x, "pick")).join("")}</div>` : `<p class="es-note">지금은 빨강 카드가 없어요.</p>`}
+  <h3 class="es-h">파랑</h3>${b.length ? `<div class="es-grid">${b.map(x => cardBtn(g, ctx, x, "pick")).join("")}</div>` : `<p class="es-note">지금은 파랑 카드가 없어요.</p>`}
+  <button class="duo-btn primary" data-a="mix" ${ok ? "" : "disabled"}><b>${ok ? `${ui.r} + ${ui.b} = ${+ui.r + +ui.b} 합치기` : "두 장을 골라 주세요"}</b><span>안 맞으면 실수로 세요</span></button>`; };
+
+const game = {
+  id: "escape", title: "방탈출 카드", mark: MARK,
+  tagline: "번호 카드를 나눠 갖고, 합치고, 숨은 숫자를 찾아 함께 탈출해요.",
+  players: [2, 3, 4], solo: true,
+  options: [{ id: "adv", label: "모험", def: "0", choices: E.ADV.map((a, i) => ({ v: String(i), label: `${a.title} (${a.sub})` })) }],
+  setup(players, o, env) { const p = env && env.prev; return E.setup(players, { adv: p && p.adv === 0 && p.phase === "over" ? 1 : +(o.adv || 0), solo: !!(env && env.solo), now: Date.now() }); },
+  apply: (g, seat, a) => E.apply(g, seat, a),
+  result(g) {
+    if (g.phase !== "over") return null;
+    const h = Object.values(g.hints).reduce((x, y) => x + y, 0);
+    return { title: "탈출 성공!", html: `<p class="es-txt">${esc(E.ADV[g.adv].end)}</p><table class="duo-table"><tbody><tr><td>걸린 시간</td><td class="num">${mins(g.end - g.start)}</td></tr><tr><td>실수</td><td class="num">${g.miss}번</td></tr><tr><td>본 힌트</td><td class="num">${h}개</td></tr></tbody></table>${g.adv === 0 && !g.solo ? `<p class="es-note">‘한 판 더’를 누르면 본편 ‘${esc(E.ADV[1].title)}’로 이어져요.</p>` : ""}` };
+  },
+  render(ctx) {
+    const g = ctx.g, ui = ctx.ui, a = E.ADV[g.adv];
+    if (ui.k !== g.start) Object.assign(ui, { k: g.start, at: null, v: "", r: null, b: null, arm: null, read: {} });
+    if (ui.at && !["mix", "find"].includes(ui.at) && !E.has(g, ui.at)) ui.at = null;
+    for (const k of ["r", "b"]) if (ui[k] !== null && !E.has(g, ui[k])) ui[k] = null;
+    const msg = g.msg && g.phase === "play" ? `<p class="es-msg">${esc(g.msg)}</p>` : "";
+    if (ui.at === "mix") return msg + mixView(g, ctx);
+    if (ui.at === "find") return `${msg}<button class="duo-pill" style="align-self:flex-start" data-a="table">← 카드 모두 보기</button><p class="es-txt">그림 속에 숨어 있는 번호를 찾았다면 입력해요. 없는 번호면 실수로 세요.</p>${pad(2, ui.v, "find")}`;
+    if (ui.at) return msg + detail(g, ctx, ui.at);
+    const place = g.table.filter(x => E.card(g, x).c === "p"), rest = g.table.filter(x => E.card(g, x).c !== "p").sort((x, y) => x - y), my = rest.filter(x => can(g, ctx, x)), his = rest.filter(x => !can(g, ctx, x));
+    return `<div class="es-top"><h2>${esc(a.title)}</h2><span>실수 ${g.miss}번</span></div>${msg}
+      ${g.seen.length <= 1 + (a.cards[a.first].add || []).length ? `<p class="es-txt">${esc(a.intro)}</p>` : ""}
+      ${place.map(id => { const c = E.card(g, id); return `<div class="es-pic"><button style="display:block;width:100%;padding:0;border:0;background:none" data-a="open" data-id="${id}" aria-label="${esc(c.t)} 크게 보기"><img alt="${esc(c.t)}" src="${src(c.pic)}"></button>${(c.tags || []).filter(t => E.has(g, t[0])).map(([n, x, y]) => `<button class="es-tag t-${E.card(g, n).c}" style="left:${x / 3.6}%;top:${y / 2.4}%" data-a="open" data-id="${n}">${n}</button>`).join("")}</div><p class="es-txt">${esc(c.x)}</p>`; }).join("")}
+      ${ctx.me < 0 || g.phase !== "play" ? "" : `<div class="es-act"><button class="duo-btn primary" data-a="go" data-k="mix"><b>카드 합치기</b><span>빨강 + 파랑</span></button><button class="duo-btn" data-a="go" data-k="find"><b>숨은 번호</b><span>그림에서 찾기</span></button></div>`}
+      ${my.length ? `<h3 class="es-h">${g.solo || g.phase !== "play" ? "카드" : "내 카드"}</h3><div class="es-grid">${my.map(x => cardBtn(g, ctx, x)).join("")}</div>` : ""}
+      ${his.length ? `<h3 class="es-h">상대 카드</h3><div class="es-grid">${his.map(x => cardBtn(g, ctx, x)).join("")}</div>` : ""}`;
+  },
+  onClick(el, ctx) {
+    const g = ctx.g, ui = ctx.ui, d = el.dataset, a = d.a, top = () => { ctx.rerender(); window.scrollTo(0, 0); };
+    if (a === "table") { ui.at = null; ui.v = ""; return top(); }
+    if (a === "go") { ui.at = d.k; ui.v = ""; return top(); }
+    if (a === "open") { if (!can(g, ctx, d.id)) { ctx.toast(ctx.me < 0 ? "구경 중에는 볼 수 없어요" : `${ctx.names[E.owner(g, d.id)]} 님만 볼 수 있어요. 물어보세요`); return; } ui.at = d.id; ui.v = ""; ui.arm = null; ui.read[d.id] = 1; return top(); }
+    if (ctx.me < 0 || g.phase !== "play") return;
+    if (a === "pick") { const k = E.card(g, d.id).c; ui[k] = ui[k] === d.id ? null : d.id; ctx.rerender(); }
+    else if (a === "mix") { if (ui.r === null || ui.b === null) return; const r = ui.r, b = ui.b; ctx.act({ type: "mix", r, b }); }
+    else if (a === "digit") { if (ui.v.length < +d.len) ui.v += d.n; ctx.rerender(); }
+    else if (a === "back") { ui.v = ui.v.slice(0, -1); ctx.rerender(); }
+    else if (a === "find") { const n = ui.v; ui.v = ""; if (n) ctx.act({ type: "find", n }); }
+    else if (a === "code") { const v = ui.v; ui.v = ""; ctx.act({ type: "code", id: ui.at, v, now: Date.now() }); }
+    else if (a === "mach") ctx.act({ type: "mach", id: d.id, i: d.i === "reset" ? "reset" : +d.i, now: Date.now() });
+    else if (a === "hint") { if (ui.arm !== d.id) { ui.arm = d.id; ctx.rerender(); } else { ui.arm = null; ctx.act({ type: "hint", id: d.id, k: g.hints[d.id] || 0 }); ctx.rerender(); } }
+  },
+  changed(prev, g, ctx) {
+    if (g.start !== prev.start) { window.scrollTo(0, 0); return; }
+    if (g.phase === "over") return;
+    if (g.seen.length > prev.seen.length) {
+      ctx.ui.at = null; ctx.ui.v = ""; ctx.ui.r = ctx.ui.b = null; window.scrollTo(0, 0); ctx.rerender();
+      const pl = g.fresh.find(x => E.card(g, x).c === "p"); ctx.toast(pl ? `새로운 곳: ${E.card(g, pl).t}` : `새 카드: ${g.fresh.join(", ")}번`);
+    } else if ((g.bad || 0) > (prev.bad || 0)) ctx.toast(g.msg);
+  },
+  rules: `
+  <p>둘이 카드를 나눠 갖고 <b>이야기하며</b> 푸는 방탈출이에요. 내 카드의 그림과 글은 상대 폰에 보이지 않아요. <b>연습</b>을 먼저 하고 <b>본편</b>으로 가세요.</p>
+  <h3>하는 법</h3>
+  <ul><li><b>카드 합치기</b>: 빨강 카드 하나와 파랑 카드 하나를 골라요. 번호를 더한 카드가 있으면 새 카드가 나와요. (예: 빨강 11 + 파랑 24 = 35번)</li>
+  <li><b>숨은 번호</b>: 그림 속에 두 자리 이하의 숫자가 슬쩍 숨어 있어요. 찾으면 입력해서 그 카드를 가져와요.</li>
+  <li><b>자물쇠</b>(노랑): 단서를 모아 번호를 알아내고 눌러요.</li>
+  <li><b>기계</b>(초록): 한 사람은 계기판만, 다른 사람은 조작부만 보여요. 말로 맞춰 가요.</li>
+  <li><b>단서</b>(회색): 다른 수수께끼를 푸는 데 써요. 합칠 수는 없어요.</li></ul>
+  <h3>알아 두세요</h3>
+  <ul><li>다 쓴 카드는 저절로 치워져요. 남아 있는 카드에는 아직 쓸 데가 있어요.</li>
+  <li>틀리면 <b>실수</b>가 하나 늘 뿐, 지지는 않아요. 시간 제한도 없어요.</li>
+  <li>막히면 카드를 열고 <b>힌트 보기</b>를 누르세요. 힌트는 카드마다 있어요.</li>
+  <li>진행은 저장돼요. 쉬었다 해도 돼요.</li>
+  <li>답을 알면 끝나는 게임이에요. 혼자 연습으로 본편을 먼저 풀지 마세요.</li></ul>
+  <h3>이 게임은</h3>
+  <p>번호를 더해 카드를 찾는 방식은 보드게임 <b>언락!</b>에서 빌렸어요. 원작의 60분 제한은 뺐고, 이야기와 수수께끼, 그림은 모두 새로 만들었어요.</p>`,
+};
+Duo(game);
+})();
+</script>
+</body>
+</html>
