@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&display=swap">
-<link rel="stylesheet" href="../shared/duo.css?v=5d30fa0">
+<link rel="stylesheet" href="../shared/duo.css?v=d868413">
 <style>
 /* Layout: a row of places to visit, then the chosen place: its picture and carved lines. Your own notes sit right under each glyph. */
 :root {
@@ -104,15 +104,30 @@ body.f2 { background-image: radial-gradient(90% 50% at 50% 0%, #1f4a4b, var(--bg
 .tw-note-in { width: 100%; min-height: 48px; font: inherit; font-size: 17px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: #15120f; color: var(--fg); box-sizing: border-box; }
 .tw-big { display: grid; place-items: center; }
 .tw-big img { width: 96px; height: 120px; }
+.tw-guide { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.tw-guide ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; font-size: 15px; line-height: 1.5; color: var(--muted); }
+.tw-guide ol b { display: inline-block; width: 24px; font-weight: 400; }
+.tw-guide ol .cur { color: var(--fg); } .tw-guide ol .cur b { color: var(--accent); }
+.tw-guide p, .tw-topic p { margin: 0; font-size: 15.5px; line-height: 1.75; word-break: keep-all; }
+.tw-topic { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 9px; }
+.tw-topic h3 { margin: 0; } .tw-topic .duo-pill { align-self: flex-start; min-height: 40px; }
+.tw-topic p img { height: 42px; width: auto; vertical-align: middle; margin: 0 2px; background: #2a2118; border-radius: 5px; padding: 3px; }
+.tw-match { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tw-match button { min-height: 92px; border-radius: 10px; border: 1px dashed var(--line); background: var(--panel); color: var(--fg); font: inherit; font-size: 15px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 6px; }
+.tw-match button img { height: 48px; width: auto; } .tw-match button.set { border-style: solid; }
+.tw-match button:disabled { opacity: 1; border: 2px solid #7fc08a; color: #a9dcb1; }
+.tw-bank { display: flex; flex-wrap: wrap; gap: 8px; }
+.tw-bank button { min-height: 46px; padding: 6px 16px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); font: inherit; font-size: 16px; }
+.tw-bank button.used { color: var(--muted); } .tw-bank button:disabled { opacity: .35; }
 </style>
 </head>
 <body>
 <div class="duo" id="app"></div>
 <div id="layer"></div>
-<script src="../shared/duo.js?v=5d30fa0"></script>
-<script src="engine.js?v=5d30fa0"></script>
-<script src="engine2.js?v=5d30fa0"></script>
-<script src="floor2.js?v=5d30fa0"></script>
+<script src="../shared/duo.js?v=d868413"></script>
+<script src="engine.js?v=d868413"></script>
+<script src="engine2.js?v=d868413"></script>
+<script src="floor2.js?v=d868413"></script>
 <script>
 (() => {
 "use strict";
@@ -224,6 +239,23 @@ function maker(g, ui, goal) {
     <p class="tw-lead">몸통 부품은 두 개까지 위아래로 쌓을 수 있어요.</p></div>
     <h3 class="tw-h">지금까지 본 글자</h3><div class="tw-grid">${E.known(g).map(c => glyph(g, c, "put")).join("")}</div>`;
 }
+const srcOf = k => (E.FEETMEAN[k] ? footOnly(k) : glyphSrc("#" + k));
+const hintsOf = g => g.hints + Object.values(g.th || {}).reduce((a, b) => a + b, 0);
+const rich = t => esc(t).replace(/\{([^}]+)\}/g, (_, c) => img(c));
+function guideView(g) {
+  const { steps, now } = E.guide(g), cur = steps.findIndex(s => !s[1]);
+  return `<section class="tw-guide"><h3 class="tw-h" style="margin:0">지금 어디까지 왔나</h3><ol>${steps.map(([t, ok], i) => `<li class="${i === cur ? "cur" : ""}"><b>${ok ? "✓" : i === cur ? "▶" : "·"}</b>${t}</li>`).join("")}</ol><p>${now}</p></section>
+    <p class="tw-lead">뜻이 맞는지 궁금하면 석상에게 시켜 보세요. ‘하는 일’ 글자와 ‘이름’ 글자를 차례로 끼웠을 때 짐작한 대로 움직이면 맞은 거예요.</p>`;
+}
+function topicsView(g, ui, spect) {
+  return E.TOPICS.filter(t => !t.need || g[t.need]).map(t => { const n = (g.th || {})[t.k] || 0, last = n === t.h.length - 1, arm = ui.thArm === t.k; return `<section class="tw-topic"><h3 class="tw-h">${t.t}</h3>${t.h.slice(0, n).map(h => `<p>${rich(h)}</p>`).join("")}${spect || n >= t.h.length ? "" : `<button class="duo-pill" data-a="th" data-k="${t.k}">${arm ? "정말 볼까요? 한 번 더 누르기" : last ? "답 보기" : `힌트 보기 (${n + 1}/${t.h.length})`}</button>`}</section>`; }).join("");
+}
+function matchView(g, ui, spect) {
+  if (!g.match) return `<section class="tw-topic"><h3 class="tw-h">뜻 맞추기</h3><p>몸통 부품 아홉 개의 뜻이 될 낱말을 보여 줘요. 짝을 지으면 맞았는지 확인할 수 있어요. 큰 도움이라 안 열고 푸는 게 더 재밌긴 해요.</p>${spect ? "" : `<button class="duo-pill" data-a="mopen">${ui.thArm === "mopen" ? "정말 열까요? 한 번 더 누르기" : "뜻 맞추기 열기"}</button>`}</section>`;
+  const grid = ks => `<div class="tw-match">${ks.map(k => { const ok = g.sure.includes(k), w = g.match[k]; return `<button class="${w ? "set" : ""}" data-a="mpick" data-k="${k}" ${ok || spect ? "disabled" : ""} aria-label="${E.FEETMEAN[k] ? "아래 표시" : "몸통 부품"}${w ? ", " + w : ""}${ok ? ", 맞음" : ""}"><img alt="" src="${srcOf(k)}"><span>${w ? (ok ? "✓ " : "") + w : "?"}</span></button>`; }).join("")}</div>`;
+  const all = g.sure.length === 12, res = g.mres && !all ? (g.mres.n ? `${g.mres.n}개가 맞아서 확정됐어요.` : "아직 확정할 만큼 맞지 않았어요. 짝을 바꿔 보세요.") : "";
+  return `<section class="tw-topic"><h3 class="tw-h">뜻 맞추기 · ${g.sure.length}/12</h3><p>${all ? "모두 맞혔어요! 이제 글을 읽는 일만 남았어요." : "글자를 눌러 낱말을 고르고 확인을 누르세요. 한 묶음에서 세 개 이상 맞으면 맞은 것들이 확정돼요."}</p>${grid([...E.ROOTS])}<h3 class="tw-h">아래 표시</h3>${grid(["n", "v", "a"])}${res ? `<p role="status"><b>${res}</b></p>` : ""}${all || spect ? "" : `<button class="duo-btn primary" data-a="mcheck" style="flex:none"><b>맞는지 확인하기</b><span>몇 번이든 할 수 있어요</span></button>`}</section>`;
+}
 const timeText = ms => { const m = Math.floor(ms / 60000); return m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간 ${m % 60}분`; };
 
 const V2 = window.TW2View({ uri, esc, oldImg: glyphSrc, timeText });
@@ -250,7 +282,7 @@ const game = {
     if (two(g)) return V2.result(g);
     const end = g.ending === "open" ? "큰 문이 천천히 열린다. 눈을 뜰 수 없을 만큼 밝은 빛이 쏟아진다. 손으로 빛을 가리자 위로 이어지는 계단이 보인다. 계단 벽에는 처음 보는 모양의 글자들이 빼곡하다. 이 탑의 문자가 아니다."
       : "큰 문은 도로 굳게 닫힌다. 발밑의 돌 하나가 내려앉더니 옆 벽이 갈라지고, 어둡고 서늘한 계단이 나타난다. 벽을 따라 처음 보는 모양의 글자들이 빼곡하다. 이 탑의 문자가 아니다.";
-    return { title: "1층 해독 완료!", html: `<p style="line-height:1.75">${end}</p><table class="duo-table"><tbody><tr><td>걸린 시간</td><td class="num">${timeText(g.end - g.start)}</td></tr><tr><td>말하고 답한 횟수</td><td class="num">${g.used}번</td></tr><tr><td>큰 문에 틀린 답</td><td class="num">${g.fails}번</td></tr><tr><td>연 힌트</td><td class="num">${g.hints}개</td></tr></tbody></table><p class="sub">마지막에 다른 말을 했다면 다른 길이 열렸을 거예요.</p><button class="duo-btn primary" data-a="climb" style="flex:none"><b>2층으로 올라가기</b><span>수첩을 들고 함께 올라가요</span></button>` };
+    return { title: "1층 해독 완료!", html: `<p style="line-height:1.75">${end}</p><table class="duo-table"><tbody><tr><td>걸린 시간</td><td class="num">${timeText(g.end - g.start)}</td></tr><tr><td>말하고 답한 횟수</td><td class="num">${g.used}번</td></tr><tr><td>큰 문에 틀린 답</td><td class="num">${g.fails}번</td></tr><tr><td>연 힌트</td><td class="num">${hintsOf(g)}개</td></tr></tbody></table><p class="sub">마지막에 다른 말을 했다면 다른 길이 열렸을 거예요.</p><button class="duo-btn primary" data-a="climb" style="flex:none"><b>2층으로 올라가기</b><span>수첩을 들고 함께 올라가요</span></button>` };
   },
   render(ctx) {
     const g = ctx.g, ui = ctx.ui, me = ctx.me, spect = me < 0;
@@ -266,7 +298,7 @@ const game = {
     else if (ui.at === "wall" || ui.at === "stone" || ui.at === "inner") body = lead + lines(g, ui.at);
     else if (ui.at === "statue") {
       const last = g.hist.slice().reverse();
-      body = `<img class="tw-pic" alt="석상이 있는 마당" src="${yardPic(g)}">${last.length ? `<div class="tw-said">${said(g, ctx, last[0])}</div>` : ""}${lead}
+      body = `<img class="tw-pic" alt="석상이 있는 마당" src="${yardPic(g)}">${last.length ? `<div class="tw-said">${said(g, ctx, last[0])}</div>` : ""}${lead}${g.gate && !g.opened ? `<div class="tw-guide"><p>작은 문이 열렸으니 석상이 할 큰일은 끝났어요. 이제 작은 문 안의 글을 읽고 큰 문의 빈칸을 채울 차례예요. 석상은 글자 뜻이 맞는지 시험할 때 계속 쓸 수 있어요.</p><div class="duo-row"><button class="duo-btn" data-a="go" data-k="inner"><b>작은 문으로</b></button><button class="duo-btn" data-a="go" data-k="door"><b>큰 문으로</b></button></div></div>` : ""}
         <h3 class="tw-h">받침에 새겨진 글</h3>${lines(g, "statue")}
         ${spect ? "" : `<h3 class="tw-h">석상에게 말하기</h3><div class="tw-slots">${Array.from({ length: E.SLOTS }, (_, i) => `<button class="tw-slot" data-a="unword" data-i="${i}" aria-pressed="${ui.words.length === i}" aria-label="${i + 1}번째 홈">${ui.words[i] ? img(ui.words[i]) + esc(note(g, ui.words[i])) : ""}</button>`).join("")}</div>
         <div class="duo-row"><button class="duo-btn" data-a="reset"><b>마당 되돌리기</b><span>처음 모습으로</span></button><button class="duo-btn primary" data-a="say" ${ui.words.length ? "" : "disabled"}><b>석상에게 말하기</b><span>끼운 글자대로 움직여요</span></button></div>${maker(g, ui, "석상의 빈 홈에 들어가요")}`}
@@ -276,7 +308,7 @@ const game = {
       body = `<img class="tw-pic" alt="큰 문" src="${doorPic(g)}">${lead}<div class="tw-lines">${E.TEXT.door.map(row).join("")}</div>`;
       if (g.opened) body += `<p class="tw-lead">세 글자가 빛나더니 문 아래쪽에 숨어 있던 두 줄이 드러난다. 문이 대답을 기다린다. <b style="color:var(--fg)">문에게 할 말을 글자 두 개로 써 보자.</b></p>${lines(g, "last")}
         ${spect ? "" : `<div class="tw-slots">${[0, 1].map(i => `<button class="tw-slot" data-a="unend" data-i="${i}" aria-pressed="${ui.end.length === i}" aria-label="${i + 1}번째 홈">${ui.end[i] ? img(ui.end[i]) + esc(note(g, ui.end[i])) : ""}</button>`).join("")}</div><button class="duo-btn primary" data-a="end" ${ui.end.length === 2 ? "" : "disabled"}><b>문에게 말하기</b><span>이 말로 1층이 끝나요. 둘이 정하고 누르세요</span></button>${maker(g, ui, "문의 빈 홈에 들어가요")}`}`;
-      else if (!spect) body += `${g.fails ? `<p class="tw-lead">문은 지금까지 ${g.fails}번 조용했다.</p>` : ""}<button class="duo-btn primary" data-a="answer" ${g.slots.every(Boolean) ? "" : "disabled"}><b>세 글자로 답하기</b><span>셋 다 맞아야 열리고, 몇 개 틀렸는지는 안 알려줘요</span></button>${maker(g, ui, "고른 줄의 빈칸에 들어가요")}`;
+      else if (!spect) body += `${g.fails ? `<p class="tw-lead">문은 지금까지 ${g.fails}번 조용했다.</p>` : ""}<p class="tw-lead">막히면 ‘힌트’에 줄마다 따로 도움말이 있어요.</p><button class="duo-btn primary" data-a="answer" ${g.slots.every(Boolean) ? "" : "disabled"}><b>세 글자로 답하기</b><span>셋 다 맞아야 열리고, 몇 개 틀렸는지는 안 알려줘요</span></button>${maker(g, ui, "고른 줄의 빈칸에 들어가요")}`;
     } else if (ui.at === "book") {
       const ks = E.known(g);
       body = `<p class="tw-lead">글자를 누르면 뜻을 적을 수 있어요. 적은 뜻은 모두에게 보이고, 새겨진 글 아래에도 나와요. 맞았는지는 아무도 알려 주지 않아요.</p>
@@ -284,6 +316,9 @@ const game = {
         <h3 class="tw-h">이음표</h3><div class="tw-grid">${[":", ">"].map(k => glyph(g, k)).join("")}</div>
         <h3 class="tw-h">몸통 부품</h3><div class="tw-grid">${[...E.ROOTS].map(r => glyph(g, "#" + r)).join("")}</div>
         <h3 class="tw-h">아래 표시</h3><div class="tw-grid">${["n", "v", "a"].map(f => `<button class="gl" data-a="word" data-c="#${f}"><img alt="" src="${footOnly(f)}"><span>${esc(note(g, "#" + f))}</span></button>`).join("")}</div>`;
+    } else if (ui.at === "hint" && !two(g)) {
+      body = `${guideView(g)}<h3 class="tw-h">힌트</h3><p class="tw-lead">막힌 곳의 힌트만 골라서 보세요. 뒤로 갈수록 직접적이고 마지막은 답이에요. 연 힌트는 모두에게 보여요.</p>${matchView(g, ui, spect)}${topicsView(g, ui, spect)}
+        <section class="tw-topic"><h3 class="tw-h">글자 읽는 법</h3>${E.HINTS.slice(0, g.hints).map(h => `<p>${h}</p>`).join("")}${spect || g.hints >= E.HINTS.length ? "" : `<button class="duo-pill" data-a="hint">${ui.hintArm ? "정말 볼까요? 한 번 더 누르기" : `힌트 보기 (${g.hints + 1}/${E.HINTS.length})`}</button>`}</section>`;
     } else if (ui.at === "hint") {
       body = `<p class="tw-lead">막혔을 때 하나씩 여세요. 연 힌트는 모두에게 보이고 마지막에 개수가 나와요. 뒤로 갈수록 직접적이에요.</p><ol style="margin:0;padding-left:22px;line-height:1.7;font-size:15px">${EN.HINTS.slice(0, g.hints).map(h => `<li>${h}</li>`).join("")}</ol>
         ${spect ? "" : g.hints < EN.HINTS.length ? `<button class="duo-btn" data-a="hint"><b>${ui.hintArm ? "정말 열까요? 한 번 더 누르기" : `${g.hints + 1}번 힌트 열기`}</b><span>모두 ${EN.HINTS.length}개</span></button>` : `<p class="tw-lead">힌트를 모두 열었어요.</p>`}`;
@@ -303,7 +338,7 @@ const game = {
       else { ctx.act({ type: "slot", i: ui.hole, w: code }); ui.hole = Math.min(2, ui.hole + 1); }
       return true;
     };
-    if (a === "go") { ui.at = el.dataset.k; ui.hintArm = false; ctx.rerender(); window.scrollTo(0, 0); return; }
+    if (a === "go") { ui.at = el.dataset.k; ui.hintArm = false; ui.thArm = null; ctx.rerender(); window.scrollTo(0, 0); return; }
     if (a === "word") {
       const c = el.dataset.c, src = two(g) ? V2.src(c) : /^#[nva]$/.test(c) ? footOnly(c[1]) : glyphSrc(c);
       if (spect) return;
@@ -314,6 +349,11 @@ const game = {
     if (spect) return;
     if (a === "climb") { ctx.act({ type: "climb" }); window.scrollTo(0, 0); return; }
     if (two(g) && V2.click(a, el, ctx)) { ctx.rerender(); return; }
+    if (a === "th") { const k = el.dataset.k, n = (g.th || {})[k] || 0, t = E.TOPICS.find(x => x.k === k); if (n === t.h.length - 1 && ui.thArm !== k) ui.thArm = k; else { ui.thArm = null; ctx.act({ type: "th", k, n }); } ctx.rerender(); return; }
+    if (a === "mopen") { if (ui.thArm !== "mopen") ui.thArm = "mopen"; else { ui.thArm = null; ctx.act({ type: "mopen" }); } ctx.rerender(); return; }
+    if (a === "mpick") { const k = el.dataset.k, pool = E.MEAN[k] ? E.WORDS : E.FWORDS, by = w => Object.keys(g.match).find(q => !E.MEAN[q] === !E.MEAN[k] && g.match[q] === w); ctx.sheet(`<h2>무슨 뜻일까요?</h2><div class="tw-big"><img alt="" src="${srcOf(k)}"></div><div class="tw-bank">${pool.map(w => `<button class="${by(w) ? "used" : ""}" data-a="mset" data-k="${k}" data-w="${w}" ${g.sure.includes(by(w)) ? "disabled" : ""}>${w}</button>`).join("")}</div>${g.match[k] ? `<button class="duo-pill" style="align-self:flex-start" data-a="mset" data-k="${k}">비우기</button>` : ""}`, { keep: true, label: "뜻 고르기" }); return; }
+    if (a === "mset") { ctx.closeSheet(); ctx.act({ type: "match", k: el.dataset.k, w: el.dataset.w === undefined ? null : el.dataset.w }); return; }
+    if (a === "mcheck") { ctx.act({ type: "mcheck" }); return; }
     if (a === "put") put(el.dataset.c);
     else if (a === "usemade") { const c = codeOf(m); if (c && put(c)) ui.make = { r: [], inv: false, f: null }; }
     else if (a === "mroot") { const r = el.dataset.r; if (m.r.length === 2) m.r = [r]; else m.r.push(r); if (m.r[0] === m.r[1]) m.r = []; }
@@ -333,7 +373,8 @@ const game = {
   changed(prev, g, ctx) {
     if (two(g) !== two(prev)) { if (two(g)) ctx.toast("2층에 올라왔어요"); return; }
     if (two(g)) { V2.changed(prev, g, ctx); return; }
-    if (g.gate && !prev.gate) ctx.toast("작은 문이 열렸어요!");
+    if (g.gate && !prev.gate) ctx.toast("작은 문이 열렸어요! 안을 살펴보세요");
+    else if (g.mres && (!prev.mres || g.mres.k > prev.mres.k)) ctx.toast(g.sure.length === 12 ? "모두 맞혔어요!" : g.mres.n ? `${g.mres.n}개 확정!` : "아직이에요. 짝을 바꿔 보세요");
     else if (g.opened && !prev.opened) { ctx.toast("큰 문의 글자가 빛나요!"); ctx.ui.make = { r: [], inv: false, f: null }; }
     else if (g.fails > prev.fails) ctx.toast("문은 조용하다. 어딘가 틀렸다");
     else if (g.used > prev.used && !g.opened && ctx.ui.at !== "statue") ctx.toast("석상이 움직였어요");
@@ -349,7 +390,7 @@ const game = {
   <p>1층을 깨면 결과 화면에서 바로 올라갈 수 있고, 처음 화면에서 2층을 골라도 돼요. 문자가 완전히 달라지고 더 어려워요. 1층 수첩은 이 폰에 남아 있으면 함께 가져가요.</p>
   <h3>그 밖에</h3>
   <ul><li>진행은 저장돼요. 나갔다가 다시 와도 이어서 할 수 있어요.</li>
-  <li>막히면 "힌트"를 하나씩 여세요.</li>
+  <li>막히면 <b>힌트</b>를 여세요. 지금 어디까지 왔고 다음에 뭘 할지 알려 줘요. 장소마다 힌트가 따로 있고, 글자 뜻이 맞는지 확인하는 ‘뜻 맞추기’도 있어요. (1층)</li>
   <li>답을 알면 끝나는 게임이라 처음 한 번이 제일 재밌어요. 혼자 연습으로 먼저 풀지 말고 같이 하세요.</li></ul>
   <h3>이 게임은</h3>
   <p>문자와 단서, 이야기는 모두 새로 만들었어요. 모르는 문자를 해독하는 게임과 방송에서 분위기를 얻었어요.</p>`,
