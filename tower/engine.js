@@ -25,6 +25,31 @@ const HINTS = [
   "석상 받침의 글은 위에서부터 차례로 이어지는 일이에요. 첫 줄의 조건부터 만들어 보세요.",
   "큰 문의 빈칸 중 처음 보는 글자 두 개는 윗부분이 같아요.",
 ];
+// 장소별 힌트: 뒤로 갈수록 직접적이고 마지막은 답이에요. {글자}는 그림으로 보여요
+const TOPICS = [
+  { k: "mural", t: "벽화와 돌판", h: ["돌판 여섯 개에 모두 나오는 글자가 하나 있어요. 벽화 여섯 폭에도 모두 나오는 것이 하나 있지요.", "첫째 돌판은 다섯째 벽화, 둘째 돌판은 둘째 벽화 이야기예요.", "나머지 짝은 이래요. 셋째 돌판은 여섯째 벽화, 넷째는 첫째, 다섯째는 넷째, 여섯째는 셋째."] },
+  { k: "mix", t: "두 개가 쌓인 글자", h: ["위와 아래를 따로 읽고 이어 보세요. ‘하늘의 무엇’, ‘돌의 무엇’처럼요. 글 벽이 그 방법을 보여 줘요.", "예를 들면 나무와 불이 만나 재 {TF.n}, 돌에 난 입은 문 {SM.n}이에요.", "하늘의 불은 해 {KF.n}, 하늘의 입은 새 {KM.n}, 눈의 물은 울다 {EW.v}, 손과 입은 먹다 {HM.v}예요."] },
+  { k: "statue", t: "석상과 작은 문", h: ["‘하는 일’ 글자를 먼저, 그다음 ‘이름’ 글자를 끼우면 석상이 그 일을 해요. 받침의 글은 작은 문이 열리기까지의 순서예요.", "나무에 잎이 나면 새가 와요. 새는 세상이 환해야 울고, 그 소리에 작은 문이 열려요.", "순서대로 말해 보세요. 불을 붙이고 {F.v}{F.n}, 나무에 물을 주고 {W.v}{T.n}, 하늘에 불을 붙여요 {F.v}{K.n}."] },
+  { k: "inner", t: "작은 방의 글", need: "gate", h: ["이 탑 사람들에게 있었던 일을 차례로 적은 이야기예요. 날씨 이야기라고 생각하고 읽어 보세요.", "앞의 세 줄: 하늘은 잿빛이고 사람은 추웠어요. 사람이 하늘에 불을 붙여 해가 생겼어요. 그런데 해가 너무 뜨거워 물이 마르고 나무가 탔어요.", "뒤의 세 줄: 사람은 우는데 하늘은 울지 않아요. 사람이 문을 닫았어요. 하늘은 사람을 보기만 하고 말이 없어요."] },
+  { k: "d1", t: "큰 문 첫째 줄", h: ["빈칸에는 이 층에서 이미 본 글자가 들어가요. 나무를 먹어 치우고, 물을 만나면 죽는 것은?", "풀면 이런 글이에요. “__이(가) 나무를 먹는다. 사람이 __에 물을 붓는다. 그러면 __이(가) 죽는다.”", "답은 불 {F.n}이에요."] },
+  { k: "d2", t: "큰 문 둘째 줄", h: ["처음 보는 글자를 직접 만들어야 해요. 부품 두 개를 쌓아요. 작은 방에 적힌 ‘하늘은 울지 않는다’와 반대되는 장면이에요.", "풀면 이런 글이에요. “하늘이 운다. 그러면 __이(가) 사람을 적시고, 나무가 자란다.”", "답은 비 {KW.n}예요. 위에 하늘, 아래에 물을 쌓고 ‘이름’ 표시를 달아요."] },
+  { k: "d3", t: "큰 문 셋째 줄", h: ["이것도 만드는 글자예요. 해가 눈을 감으면 어떤 때가 될까요?", "풀면 이런 글이에요. “해가 눈을 감는다. 그러면 하늘이 사람을 본다. __이(가) 사람을 본다.” 그때 하늘에서 우리를 내려다보는 것은?", "답은 별 {KE.n}이에요. 위에 하늘, 아래에 눈을 쌓아요. 해를 거꾸로 세운 달 {KF~.n}도 맞아요."] },
+  { k: "last", t: "문에게 할 말", need: "opened", h: ["새로 나온 두 줄은 갈림길이에요. 한 줄은 문을 열면, 한 줄은 문을 닫으면 어떻게 되는지 적혀 있어요.", "문을 연다 {SM.v}{SM.n}, 또는 문을 닫는다 {SM~.v}{SM.n}. 둘 다 1층이 끝나고, 이야기만 달라져요."] },
+];
+// 뜻 맞추기: 셋 이상 맞으면 맞은 것이 확정돼요
+const MEAN = { P: "사람", F: "불", W: "물", T: "나무", S: "돌", K: "하늘", M: "입", E: "눈", H: "손" }, FEETMEAN = { n: "이름", v: "하는 일", a: "어떤 모습" };
+const WORDS = ["나무", "눈", "돌", "물", "불", "사람", "손", "입", "하늘"], FWORDS = ["어떤 모습", "이름", "하는 일"];
+const meanOf = k => MEAN[k] || FEETMEAN[k];
+// 길잡이: 지금 어디까지 왔고 다음에 무엇을 하면 되는지 (뜻은 말하지 않아요)
+function guide(g) {
+  const moved = g.gate || g.hist.some(h => h.w.length && !/갸웃/.test(h.t)), inner = g.seen.includes("inner");
+  const steps = [["벽화와 글 벽에서 글자 뜻 짐작하기", moved], ["석상에게 말을 걸어 작은 문 열기", g.gate], ["작은 문 안의 글 읽기", g.opened || (inner && g.seen.includes("door"))], ["큰 문의 빈칸 세 개 채우기", g.opened], ["문에게 할 말 정하기", !!g.ending]];
+  const now = g.opened ? "빈칸 세 개를 모두 맞혔어요! 큰 문에 새로 나온 두 줄을 읽고, 문에게 할 말을 글자 두 개로 쓰면 1층이 끝나요."
+    : g.gate ? "맞는 방향이에요. 작은 문을 열었다면 그때 석상에게 쓴 글자들은 뜻을 제대로 안 거예요. 석상이 할 큰일은 끝났어요. 이제 ‘작은 문’ 안의 글을 읽고, ‘큰 문’의 빈칸 세 개를 채우면 돼요. 작은 방의 글은 큰 문을 푸는 단서예요. 한 글자는 이미 본 글자, 두 글자는 부품을 쌓아 새로 만드는 글자예요."
+    : moved ? "석상이 글자대로 움직였다면 그 글자들의 뜻은 맞게 안 거예요. 받침에 새겨진 글의 순서대로 마당을 바꿔서 담장의 작은 문을 열어 보세요."
+    : "벽화마다 어울리는 돌판을 짝지어 보세요. 그러면 그림 속의 사람과 물건이 어느 글자인지 보이기 시작해요. 짐작이 서면 석상에게 말을 걸어 보세요.";
+  return { steps, now };
+}
 const tokens = s => s.split(" ");
 const isGlyph = t => RE.test(t);
 
@@ -133,11 +158,27 @@ function apply(g, seat, a, N, now) {
     const k = w.join(" "); if (k !== "SM.v SM.n" && k !== "SM~.v SM.n") return null;
     g.ending = k[2] === "~" ? "close" : "open"; g.end = now; g.log.push("1층을 끝냈어요!"); return g;
   }
+  if (a.type === "th") {
+    const t = TOPICS.find(x => x.k === a.k), th = g.th || (g.th = {}), n = th[a.k] || 0; if (!t || (t.need && !g[t.need]) || a.n !== n || n >= t.h.length) return null;
+    th[a.k] = n + 1; g.log.push(`${who} 님이 ‘${t.t}’ 힌트를 열었어요`); return g;
+  }
+  if (a.type === "mopen") { if (g.match) return null; g.match = {}; g.sure = []; g.log.push(`${who} 님이 뜻 맞추기를 열었어요`); return g; }
+  if (a.type === "match") {
+    if (!g.match || !meanOf(a.k) || g.sure.includes(a.k)) return null; const pool = MEAN[a.k] ? WORDS : FWORDS, same = k => !MEAN[k] === !MEAN[a.k];
+    if (a.w === null) { if (!g.match[a.k]) return null; delete g.match[a.k]; return g; }
+    if (!pool.includes(a.w) || g.match[a.k] === a.w || g.sure.some(k => same(k) && g.match[k] === a.w)) return null;
+    Object.keys(g.match).forEach(k => { if (same(k) && g.match[k] === a.w) delete g.match[k]; }); g.match[a.k] = a.w; return g;
+  }
+  if (a.type === "mcheck") {
+    if (!g.match) return null; let add = [];
+    for (const all of [Object.keys(MEAN), Object.keys(FEETMEAN)]) { const left = all.filter(k => !g.sure.includes(k)), ok = left.filter(k => g.match[k] === meanOf(k)); if (ok.length && ok.length >= Math.min(3, left.length)) add = add.concat(ok); }
+    g.sure = g.sure.concat(add); g.mres = { n: add.length, k: ((g.mres && g.mres.k) || 0) + 1 }; return g;
+  }
   if (a.type === "hint") { if (g.hints >= HINTS.length || a.n !== g.hints) return null; g.hints += 1; g.log.push(`${who} 님이 힌트 ${g.hints}번을 열었어요`); return g; }
   return null;
 }
 // 지금까지 본 글자 (본 순서)
 function known(g) { const out = []; g.seen.forEach(s => TEXT[s].forEach(l => tokens(l).forEach(t => { if (isGlyph(t) && !out.includes(t)) out.push(t); }))); return out; }
-const api = { ROOTS, TEXT, PLATE_OF, ANSWERS, HINTS, SLOTS, tokens, isGlyph, setup, perform, apply, known };
+const api = { ROOTS, TEXT, PLATE_OF, ANSWERS, HINTS, TOPICS, MEAN, FEETMEAN, WORDS, FWORDS, guide, SLOTS, tokens, isGlyph, setup, perform, apply, known };
 if (typeof module !== "undefined" && module.exports) module.exports = api; else root.TWR = api;
 })(this);
